@@ -130,18 +130,25 @@
 
     <section id="dashboard" class="panel">
       <!-- INDICADORES GERAIS (financeiro + clientes, tudo junto) -->
+      <div class="dash-view-toggle" role="group" aria-label="Modo de visualização" data-testid="dash-view-toggle">
+        <span class="dash-view-label"><i class="fas fa-eye"></i> Visualização</span>
+        <div class="dash-view-seg">
+          <button type="button" data-dash-modo="mes" onclick="setDashModoResumo('mes')" data-testid="dash-modo-mes">Mês atual</button>
+          <button type="button" data-dash-modo="todos" onclick="setDashModoResumo('todos')" data-testid="dash-modo-todos">Todos os meses</button>
+        </div>
+      </div>
       <div class="credit-stats" style="margin-bottom: 18px;">
-        <div class="credit-stat-card" title="Acumulado: não zera na virada do mês. Só diminui quando você lança uma retirada em Custo/Lucro nas configurações.">
+        <div class="credit-stat-card" title="Mês atual: resultado do mês corrente. Todos os meses: acumulado desde o início (só diminui com retiradas lançadas em Custo/Lucro).">
           <div class="credit-stat-value" id="dashTotalLiquido" style="color: var(--info);">R$ 0,00</div>
-          <div class="credit-stat-label">Lucro Líquido</div>
+          <div class="credit-stat-label" id="dashLblLiquido">Lucro Líquido (Mês)</div>
         </div>
         <div class="credit-stat-card">
           <div class="credit-stat-value" id="dashLucroEstimado" style="color: var(--warning);">R$ 0,00</div>
-          <div class="credit-stat-label">Lucro Estimado (Mês)</div>
+          <div class="credit-stat-label" id="dashLblEstimado">Lucro Estimado (Mês)</div>
         </div>
         <div class="credit-stat-card">
           <div class="credit-stat-value" id="dashTotalLucro" style="color: var(--primary);">R$ 0,00</div>
-          <div class="credit-stat-label">Valor Total</div>
+          <div class="credit-stat-label" id="dashLblTotal">Valor Total (Mês)</div>
         </div>
         <div class="credit-stat-card" title="Acumulado: não zera na virada do mês. Aumenta com os créditos consumidos (renovações, dias extras...) e diminui quando o painel é recarregado.">
           <div class="credit-stat-value" id="dashReservaRecarga" style="color: #a02323;">R$ 0,00</div>

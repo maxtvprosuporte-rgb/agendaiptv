@@ -5552,29 +5552,45 @@ function aplicarDiasExtras() {
       atualizarRelogioBrasilia();
     }
 
+    /* Forma de pagamento (do plano) vigente na movimentação; renovações novas já gravam o valor. */
+    function formaPagamentoDaMov(m) {
+      if (m.formaPagamento) return m.formaPagamento === 'pix_automatico' ? 'pix_automatico' : 'pix_manual';
+      const cli = clients.find(x => String(x.id) === String(m.clientId));
+      return getFormaPagamento(cli);
+    }
+    function ehMovRenovacao(m) { return m.tipo === 'use' && (m.tipoCliente === 'renovacao' || m.tipoCliente === 'dias_extras'); }
+
     function getDashboardChartSeries() {
       const isYearView = state.dashChartMonth === 'all';
       const labels = [];
       const dataNovos = [];
       const dataRenov = [];
       const dataTestes = [];
+      const dataPixAuto = [];
       const year = Number(state.dashChartYear);
 
       if (isYearView) {
-        const porMes = Array.from({ length: 12 }, () => ({ novos: 0, renovacoes: 0, testes: 0 }));
+        const porMes = Array.from({ length: 12 }, () => ({ novos: 0, renovacoes: 0, testes: 0, pixAuto: 0 }));
         movimentacoes.forEach(m => {
           const parts = getZonedDateParts(m.data);
           if (!parts || parts.year !== year) return;
           const idx = parts.month - 1;
           if (m.tipo === 'use' && m.tipoCliente === 'novo') porMes[idx].novos += 1;
-          else if (m.tipo === 'use' && (m.tipoCliente === 'renovacao' || m.tipoCliente === 'dias_extras')) porMes[idx].renovacoes += 1;
+          else if (ehMovRenovacao(m)) { if (formaPagamentoDaMov(m) === 'pix_automatico') porMes[idx].pixAuto += 1; else porMes[idx].renovacoes += 1; }
           else if (m.tipo === 'teste') porMes[idx].testes += (m.quantidade || 1);
+        });
+        // Pix automático: cada cliente conta no mês da sua data de renovação, como se já estivesse ativo (inclui meses futuros)
+        clients.forEach(c => {
+          if (getFormaPagamento(c) !== 'pix_automatico' || c.bloqueado) return;
+          const due = parseDate(c.dataRenovacao);
+          if (due && due.getFullYear() === year) porMes[due.getMonth()].pixAuto += 1;
         });
         MONTH_NAMES_SHORT.forEach((month, idx) => {
           labels.push(month);
           dataNovos.push(porMes[idx].novos);
           dataRenov.push(porMes[idx].renovacoes);
           dataTestes.push(porMes[idx].testes);
+          dataPixAuto.push(porMes[idx].pixAuto);
         });
         return {
           isYearView,
@@ -5582,6 +5598,7 @@ function aplicarDiasExtras() {
           dataNovos,
           dataRenov,
           dataTestes,
+          dataPixAuto,
           tag: `Ano todo • ${year}`,
           tickLabel: 'Meses'
         };
@@ -5589,20 +5606,26 @@ function aplicarDiasExtras() {
 
       const month = Number(state.dashChartMonth);
       const daysInMonth = new Date(year, month, 0).getDate();
-      const porDia = Array.from({ length: daysInMonth }, () => ({ novos: 0, renovacoes: 0, testes: 0 }));
+      const porDia = Array.from({ length: daysInMonth }, () => ({ novos: 0, renovacoes: 0, testes: 0, pixAuto: 0 }));
       movimentacoes.forEach(m => {
         const parts = getZonedDateParts(m.data);
         if (!parts || parts.year !== year || parts.month !== month) return;
         const idx = parts.day - 1;
         if (m.tipo === 'use' && m.tipoCliente === 'novo') porDia[idx].novos += 1;
-        else if (m.tipo === 'use' && (m.tipoCliente === 'renovacao' || m.tipoCliente === 'dias_extras')) porDia[idx].renovacoes += 1;
+        else if (ehMovRenovacao(m)) { if (formaPagamentoDaMov(m) === 'pix_automatico') porDia[idx].pixAuto += 1; else porDia[idx].renovacoes += 1; }
         else if (m.tipo === 'teste') porDia[idx].testes += (m.quantidade || 1);
+      });
+      clients.forEach(c => {
+        if (getFormaPagamento(c) !== 'pix_automatico' || c.bloqueado) return;
+        const due = parseDate(c.dataRenovacao);
+        if (due && due.getFullYear() === year && due.getMonth() + 1 === month) porDia[due.getDate() - 1].pixAuto += 1;
       });
       for (let day = 1; day <= daysInMonth; day++) {
         labels.push(String(day).padStart(2, '0'));
         dataNovos.push(porDia[day - 1].novos);
         dataRenov.push(porDia[day - 1].renovacoes);
         dataTestes.push(porDia[day - 1].testes);
+        dataPixAuto.push(porDia[day - 1].pixAuto);
       }
       return {
         isYearView,
@@ -5610,6 +5633,7 @@ function aplicarDiasExtras() {
         dataNovos,
         dataRenov,
         dataTestes,
+        dataPixAuto,
         tag: `${MONTH_NAMES_LONG[month - 1]} de ${year}`,
         tickLabel: 'Dias do mês'
       };
@@ -5675,9 +5699,53 @@ function aplicarDiasExtras() {
       return total;
     }
 
+    /* Modo de visualização dos boxes do dashboard: 'mes' (mês atual) ou 'todos' (todos os meses). */
+    function getDashModoResumo() { try { return localStorage.getItem('dashModoResumo') === 'todos' ? 'todos' : 'mes'; } catch (e) { return 'mes'; } }
+    function setDashModoResumo(modo) {
+      try { localStorage.setItem('dashModoResumo', modo === 'todos' ? 'todos' : 'mes'); } catch (e) {}
+      atualizarDashboardFinanceiro();
+    }
+    window.setDashModoResumo = setDashModoResumo;
+    /* Valor Total acumulado (todos os meses): receita − taxas, incluindo lançamentos de lucro (fixos contam 1x por mês). */
+    function computeValorTotalAcumulado() {
+      const mkAtual = getCurrentMonthKey();
+      const { lucro: lucroUso, taxas } = computeResumoUsoCreditos(() => true);
+      let lucro = lucroUso;
+      lucrosCustos.forEach(lc => {
+        const ocorr = ocorrenciasLucroCustoAcumuladas(lc, mkAtual);
+        if (ocorr && lc.valor >= 0) lucro += lc.valor * ocorr;
+      });
+      return { valor: lucro - taxas, taxas };
+    }
+    /* Lucro estimado geral: valor líquido de taxa de todos os clientes cadastrados (receita recorrente prevista). */
+    function computeLucroEstimadoGeral() {
+      let total = 0;
+      clients.forEach(c => {
+        const valor = parseValor(c.valor);
+        total += valor - calcularTaxaPlano(encontrarPlanoPorNome(c.plano), valor);
+      });
+      return total;
+    }
+    function atualizarRotulosModoResumo(modo) {
+      const todos = modo === 'todos';
+      const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+      set('dashLblLiquido', todos ? 'Lucro Líquido (Geral)' : 'Lucro Líquido (Mês)');
+      set('dashLblEstimado', todos ? 'Lucro Estimado (Geral)' : 'Lucro Estimado (Mês)');
+      set('dashLblTotal', todos ? 'Valor Total (Geral)' : 'Valor Total (Mês)');
+      document.querySelectorAll('[data-dash-modo]').forEach(b => {
+        const on = b.getAttribute('data-dash-modo') === modo;
+        b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+
     function atualizarDashboardFinanceiro() {
-      const { lucro, taxas } = computeTotaisMesAtual();
-      const liquido = computeLiquidoAcumulado();
+      const modoResumo = getDashModoResumo();
+      const totMes = computeTotaisMesAtual();
+      const totGeral = modoResumo === 'todos' ? computeValorTotalAcumulado() : null;
+      const valorTotal = totGeral ? totGeral.valor : (totMes.lucro - totMes.taxas);
+      const taxas = totGeral ? totGeral.taxas : totMes.taxas;
+      const liquido = modoResumo === 'todos' ? computeLiquidoAcumulado() : totMes.liquido;
+      atualizarRotulosModoResumo(modoResumo);
       const reservaTotal = Object.values(computeReservaRecargaPorPainel()).reduce((s, v) => s + v, 0);
       const fmt = v => `R$ ${v.toFixed(2).replace('.', ',')}`;
       const elL = document.getElementById('dashTotalLucro');
@@ -5687,10 +5755,10 @@ function aplicarDiasExtras() {
       const elR = document.getElementById('dashReservaRecarga');
       // "Valor Total" já sai líquido de taxa bancária (receita das renovações/novos
       // clientes do mês, menos as taxas cobradas nessas transações).
-      if (elL) elL.textContent = fmt(lucro - taxas);
+      if (elL) elL.textContent = fmt(valorTotal);
       if (elT) elT.textContent = fmt(taxas);
       if (elN) { elN.textContent = fmt(liquido); elN.style.color = liquido >= 0 ? 'var(--info)' : '#ff9b9b'; }
-      if (elE) elE.textContent = fmt(computeLucroEstimadoMes());
+      if (elE) elE.textContent = fmt(modoResumo === 'todos' ? computeLucroEstimadoGeral() : computeLucroEstimadoMes());
       // Reserva acumulada (não zera na virada do mês): custo dos créditos consumidos,
       // menos o que já foi gasto em recargas, ± lançamentos vinculados ao painel.
       if (elR) { elR.textContent = fmt(reservaTotal); elR.style.color = reservaTotal >= 0 ? '#a02323' : '#ff9b9b'; }
@@ -5731,7 +5799,7 @@ function aplicarDiasExtras() {
     function atualizarGraficoMesAtual() {
       const parent = document.querySelector('#dashboard .chart-container');
       if (!parent) return;
-      const { labels, dataNovos, dataRenov, dataTestes, isYearView, tickLabel } = getDashboardChartSeries();
+      const { labels, dataNovos, dataRenov, dataTestes, dataPixAuto, isYearView, tickLabel } = getDashboardChartSeries();
       if (!document.getElementById('dashGraficoMes')) { parent.innerHTML = '<canvas id="dashGraficoMes"></canvas>'; dashGraficoMes = null; }
       const canvas = document.getElementById('dashGraficoMes');
       // Se o gráfico já existe, só atualiza os dados (sem destruir/recriar) — evita travamentos
@@ -5741,6 +5809,7 @@ function aplicarDiasExtras() {
         dashGraficoMes.data.datasets[0].data = dataNovos;
         dashGraficoMes.data.datasets[1].data = dataRenov;
         dashGraficoMes.data.datasets[2].data = dataTestes;
+        dashGraficoMes.data.datasets[3].data = dataPixAuto;
         dashGraficoMes.options.scales.x.ticks.autoSkip = isYearView;
         dashGraficoMes.options.scales.x.title.text = tickLabel;
         dashGraficoMes.update('none');
@@ -5756,6 +5825,9 @@ function aplicarDiasExtras() {
       const gradTestes = ctx.createLinearGradient(0, 0, 0, 300);
       gradTestes.addColorStop(0, 'rgba(165,105,15,.16)');
       gradTestes.addColorStop(1, 'rgba(165,105,15,0)');
+      const gradPix = ctx.createLinearGradient(0, 0, 0, 300);
+      gradPix.addColorStop(0, 'rgba(139,92,246,.16)');
+      gradPix.addColorStop(1, 'rgba(139,92,246,0)');
 
       dashGraficoMes = new Chart(canvas, {
         type: 'line',
@@ -5763,8 +5835,9 @@ function aplicarDiasExtras() {
           labels,
           datasets: [
             { label: 'Novos', data: dataNovos, backgroundColor: gradNovos, borderColor: '#18181a', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#18181a', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
-            { label: 'Renovações', data: dataRenov, backgroundColor: gradRenov, borderColor: '#4e5a72', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#4e5a72', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
-            { label: 'Testes', data: dataTestes, backgroundColor: gradTestes, borderColor: '#a5690f', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#a5690f', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 }
+            { label: 'Renovações (Pix manual)', data: dataRenov, backgroundColor: gradRenov, borderColor: '#4e5a72', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#4e5a72', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
+            { label: 'Testes', data: dataTestes, backgroundColor: gradTestes, borderColor: '#a5690f', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#a5690f', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
+            { label: 'Pix automático (na data de renovação)', data: dataPixAuto, backgroundColor: gradPix, borderColor: '#8b5cf6', borderWidth: 2.5, borderDash: [6, 4], tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#8b5cf6', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 }
           ]
         },
         options: {
