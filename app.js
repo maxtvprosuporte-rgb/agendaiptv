@@ -1355,7 +1355,51 @@ function copyMessage(id) {
     /* Cálculo único de uma assinatura (renovação ou ativação): plano escolhido (ou o plano
        base do cliente), N períodos, valor cobrado (com desconto manual), créditos, taxa,
        custo e lucro estimados. O custo NÃO tem desconto: N períodos = N× os créditos. */
-    function calcularAssinatura({ planoId, planoBase, valorBase, creditosBase, diasPeriodo, valorTotalManual, taxaManualRaw, baseDate }) {
+    /* ===== RATEIO DE CUSTO RECORRENTE =====
+       Custo fixo (valor negativo + "fixo do mês") é dividido entre os clientes que AINDA vão renovar no mês,
+       nos painéis registrados (ou só no painel vinculado ao custo). Cada renovação/ativação soma a sua parte ao
+       custo do crédito. A cota = (valor do mês − o que já foi rateado) ÷ clientes ainda por renovar; quem não
+       renova no mês (bloqueado, vencido sem renovar) sai da conta e a parte dos demais é recalculada. */
+    function lcKey(lc) { return String(lc.id || lc.data || ''); }
+    function ehCustoRecorrente(lc) { return !!lc && !!lc.fixo && Number(lc.valor) < 0; }
+    function painelIdDoCliente(c) {
+      const pl = encontrarPlanoPorNome(c.plano);
+      return (pl && pl.painelId && paineis.some(p => p.id === pl.painelId)) ? pl.painelId : (paineis[0] && paineis[0].id);
+    }
+    function custoNoEscopo(lc, painelId) {
+      return !lc.painelId || !paineis.some(p => p.id === lc.painelId) || lc.painelId === painelId;
+    }
+    function rateioDoCusto(lc, selfId) {
+      const mk = getCurrentMonthKey(), hoje = todayLocalDate(), key = lcKey(lc);
+      const total = Math.abs(Number(lc.valor) || 0);
+      let alocado = 0;
+      movimentacoes.forEach(m => {
+        if ((m.tipo !== 'use' && m.tipo !== 'reserve') || !Array.isArray(m.custoAdicionalItens) || monthKey(m.data) !== mk) return;
+        m.custoAdicionalItens.forEach(it => { if (it.key === key) alocado += Number(it.mes) || 0; });
+      });
+      const restante = Math.max(0, r2(total - alocado));
+      let pendentes = 0, achouSelf = false;
+      clients.forEach(c => {
+        if (c.bloqueado || !custoNoEscopo(lc, painelIdDoCliente(c))) return;
+        const isSelf = selfId != null && String(c.id) === String(selfId);
+        if (c.pagamentoPendente && !isSelf) return;          // já tem a parte reservada
+        const due = parseDate(c.dataRenovacao);
+        if (!due || monthKey(c.dataRenovacao) !== mk || diffInDays(due, hoje) < 0) return;
+        pendentes++; if (isSelf) achouSelf = true;
+      });
+      if (selfId != null && !achouSelf) pendentes++;
+      const divisor = Math.max(1, pendentes);
+      return { key, info: lc.info, total, alocado, restante, pendentes, mes: r2(restante / divisor) };
+    }
+    function montarItensRateio(painelId, selfId, unidades) {
+      const mk = getCurrentMonthKey();
+      return lucrosCustos
+        .filter(lc => ehCustoRecorrente(lc) && monthKey(lc.data) && monthKey(lc.data) <= mk && custoNoEscopo(lc, painelId))
+        .map(lc => { const r = rateioDoCusto(lc, selfId); return { key: r.key, info: r.info, mes: r.mes, valor: r2(r.mes * (unidades || 1)) }; })
+        .filter(it => it.valor > 0 || it.mes > 0);
+    }
+
+    function calcularAssinatura({ planoId, planoBase, valorBase, creditosBase, diasPeriodo, valorTotalManual, taxaManualRaw, baseDate, selfId }) {
       const planoSel = planoId != null ? (planos.find(p => p.id === planoId) || null) : null;
       const usandoBase = !planoSel || !!(planoBase && planoSel.id === planoBase.id);
       const planoRef = planoSel || planoBase;                 // fonte de dias / painel / taxa
@@ -1381,10 +1425,13 @@ function copyMessage(id) {
       }
       const novaDataStr = toInputDate(addDays(baseDate, diasPeriodo));   // vencimento = dias escolhidos (corridos)
       const pacoteId = (planoRef && planoRef.pacoteId && getPacoteById(planoRef.pacoteId)) ? planoRef.pacoteId : null;
-      const custoEst = creditosUsar * custoUnitarioAtualPacote(pacoteId, painelId);
+      const custoCreditosEst = creditosUsar * custoUnitarioAtualPacote(pacoteId, painelId);
+      const custoAdicionalItens = montarItensRateio(painelId, selfId, unidades);
+      const custoAdicional = r2(custoAdicionalItens.reduce((sum, it) => sum + it.valor, 0));
+      const custoEst = custoCreditosEst + custoAdicional;            // custo do crédito + rateio de custos recorrentes
       const lucroEst = valorVenda - taxa - custoEst;
       return { planoSel, usandoBase, planoRef, pacoteId, dias, diasPeriodo, unidades, taxaPlano, taxaPersonalizada, valorMensal, creditosMensais, painelId, valorCheio,
-               valorVenda, creditosUsar, taxa, novaDataStr, custoEst, lucroEst };
+               valorVenda, creditosUsar, taxa, novaDataStr, custoEst, custoCreditosEst, custoAdicional, custoAdicionalItens, lucroEst };
     }
 
     /* Botões de período (1 a 4) + campo "valor total com desconto". prefix: 'ren' | 'ativ'. */
@@ -1501,7 +1548,7 @@ function copyMessage(id) {
       const calc = calcularAssinatura({
         planoId: st.planoId, planoBase: planoAtual, valorBase: parseValor(client.valor),
         creditosBase: resolverCreditosCliente(client), diasPeriodo: st.diasPeriodo,
-        valorTotalManual: st.valorTotalManual, taxaManualRaw: st.taxaManualRaw, baseDate
+        valorTotalManual: st.valorTotalManual, taxaManualRaw: st.taxaManualRaw, baseDate, selfId: client.id
       });
       Object.assign(st, calc, { usandoAtual: calc.usandoBase, planoAtual });
       renderRenovacaoModal(client, opts);
@@ -1563,6 +1610,7 @@ function copyMessage(id) {
               <span>Créditos: <b>−${formatCreditos(creditosUsar)}</b> (${escapeHtml(painelNome)})</span>
               <span>Taxa: <b>${fmtBRL(taxa)}</b></span>
               <span>Custo estimado: <b>${fmtBRL(custoEst)}</b></span>
+              ${st.custoAdicional > 0 ? `<span style="grid-column: 1 / -1;" data-testid="ren-custo-adicional">Crédito ${fmtBRL(st.custoCreditosEst)} + custos recorrentes (rateio) <b>${fmtBRL(st.custoAdicional)}</b> <small>(${st.custoAdicionalItens.map(it => escapeHtml(it.info)).join(', ')})</small></span>` : ''}
               <span style="grid-column: 1 / -1;">Lucro estimado: <b style="color:${lucroEst >= 0 ? 'var(--primary)' : '#a02323'};">${fmtBRL(lucroEst)}</b></span>
             </div>
           </div>
@@ -1629,6 +1677,8 @@ function copyMessage(id) {
       // Verifica o status do pagamento
       const pagStatusEl = document.querySelector('input[name="pag_status"]:checked');
       const pagStatus = pagStatusEl ? pagStatusEl.value : 'realizado';
+      // Rateio de custos recorrentes recalculado na hora de confirmar (reflete quem já renovou / saiu do mês)
+      const itensRateio = montarItensRateio(painelId, client.id, st.unidades);
 
       if (pagStatus === 'realizado') {
         // Pagamento realizado - processa imediatamente
@@ -1638,7 +1688,7 @@ function copyMessage(id) {
 
         movimentacoes.push({
           data: new Date().toISOString(), tipo: 'use', tipoCliente: 'renovacao',
-          valor: valorVenda, quantidade: creditosUsar, taxa: taxa, diasPeriodo, formaPagamento: getFormaPagamento(client),
+          valor: valorVenda, quantidade: creditosUsar, taxa: taxa, diasPeriodo, formaPagamento: getFormaPagamento(client), ...camposRateio(itensRateio),
           planoNome: client.plano || '', pacoteId: pacoteIdDoPlanoNome(client.plano), clientId: client.id, clientNome: client.nome,
           painelId
         });
@@ -1651,8 +1701,8 @@ function copyMessage(id) {
       } else {
         // Pagamento pendente - reserva o crédito agora, sem contabilizar lucro/taxa ainda
         client.pagamentoPendente = true;
-        const reservaId = reservarCreditoPagamentoPendente(client, { valorVenda, painelId, creditosUsar, taxa });
-        client._renovacaoPendente = { valorVenda, painelId, creditosUsar, taxa, reservaId, diasPeriodo, ...(novoCodigo ? { codigoResgate: novoCodigo } : {}) };
+        const reservaId = reservarCreditoPagamentoPendente(client, { valorVenda, painelId, creditosUsar, taxa, custoAdicionalItens: itensRateio });
+        client._renovacaoPendente = { valorVenda, painelId, creditosUsar, taxa, reservaId, diasPeriodo, custoAdicionalItens: itensRateio, ...(novoCodigo ? { codigoResgate: novoCodigo } : {}) };
         saveClients();
         fecharModalConfirmarRenovacao();
         abrirModalMensagemRenovacao(client);
@@ -1687,7 +1737,7 @@ function copyMessage(id) {
       client.ultimoPagamentoValor = valorFinal;
       client.ultimoPagamentoEsperado = valorEsperado;
       client.ultimoPagamentoDivergente = Math.abs(valorFinal - valorEsperado) > 0.001;
-      converterReservaEmUso(client, { valorVenda: valorFinal, painelId, creditosUsar, taxa, reservaId: dados.reservaId, diasPeriodo: dados.diasPeriodo, meses: dados.meses });
+      converterReservaEmUso(client, { valorVenda: valorFinal, painelId, creditosUsar, taxa, reservaId: dados.reservaId, diasPeriodo: dados.diasPeriodo, meses: dados.meses, custoAdicionalItens: dados.custoAdicionalItens });
       salvarMovimentacoes();
       saveClients();
       renderAll();
@@ -1785,6 +1835,10 @@ function copyMessage(id) {
       return movimentacoes.find(m => m.tipo === 'reserve' && m.reservaPagamento && m.clientId === client.id) || null;
     }
 
+    function camposRateio(itens) {
+      const arr = Array.isArray(itens) ? itens : [];
+      return { custoAdicional: r2(arr.reduce((sum, it) => sum + (Number(it.valor) || 0), 0)), custoAdicionalItens: arr };
+    }
     function reservarCreditoPagamentoPendente(client, dados) {
       const creditosUsar = Math.max(0, Number(dados.creditosUsar) || 0);
       const painelId = dados.painelId || ((encontrarPlanoPorNome(client.plano) || {}).painelId) || paineis[0].id;
@@ -1797,7 +1851,8 @@ function copyMessage(id) {
         quantidade: creditosUsar, valor: 0, taxa: 0,
         planoNome: client.plano || '', pacoteId: pacoteIdDoPlanoNome(client.plano), clientId: client.id, clientNome: client.nome,
         painelId, pagamentoValor: Number(dados.valorVenda) || parseValor(client.valor),
-        pagamentoTaxa: Number(dados.taxa) || 0
+        pagamentoTaxa: Number(dados.taxa) || 0,
+        ...camposRateio(dados.custoAdicionalItens)
       });
       salvarMovimentacoes();
       return reserva.id;
@@ -1812,6 +1867,7 @@ function copyMessage(id) {
         painelId: dados.painelId || paineis[0].id
       };
       payload.formaPagamento = getFormaPagamento(client);
+      Object.assign(payload, camposRateio(dados.custoAdicionalItens || (reserva && reserva.custoAdicionalItens)));
       if (Number(dados.diasPeriodo) > 30) payload.diasPeriodo = Number(dados.diasPeriodo);
       else if (Number(dados.meses) > 1) payload.meses = Number(dados.meses);   // legado
       if (reserva) {
@@ -1851,7 +1907,7 @@ function copyMessage(id) {
           mudouMov = true;
         }
         if (reserva) {
-          Object.assign(reserva, { quantidade: creditosUsar, valor: 0, taxa: 0, planoNome: c.plano || '', clientId: c.id, clientNome: c.nome, painelId, pagamentoValor: valorVenda, pagamentoTaxa: taxa });
+          Object.assign(reserva, { quantidade: creditosUsar, valor: 0, taxa: 0, planoNome: c.plano || '', clientId: c.id, clientNome: c.nome, painelId, pagamentoValor: valorVenda, pagamentoTaxa: taxa, ...camposRateio(dados.custoAdicionalItens || reserva.custoAdicionalItens) });
           c._renovacaoPendente = { ...dados, valorVenda, painelId, creditosUsar, taxa, reservaId: reserva.id };
           mudouCli = true;
           mudouMov = true;
@@ -3048,7 +3104,7 @@ function whatsAppTeste(id) {
       const planoBase = encontrarPlanoPorNome(t.plano);
       const calc = calcularAssinatura({
         planoId: st.planoId, planoBase, valorBase: parseValor(t.valor), creditosBase: resolverCreditosCliente(t),
-        diasPeriodo: st.diasPeriodo, valorTotalManual: st.valorTotalManual, taxaManualRaw: st.taxaManualRaw, baseDate: todayLocalDate()
+        diasPeriodo: st.diasPeriodo, valorTotalManual: st.valorTotalManual, taxaManualRaw: st.taxaManualRaw, baseDate: todayLocalDate(), selfId: t.id
       });
       Object.assign(st, calc, { planoBase });
 
@@ -3101,6 +3157,7 @@ function whatsAppTeste(id) {
               <span>Créditos: <b>−${formatCreditos(calc.creditosUsar)}</b> (${escapeHtml(painelNome)})</span>
               <span>Taxa: <b>${fmtBRL(calc.taxa)}</b></span>
               <span>Custo estimado: <b>${fmtBRL(calc.custoEst)}</b></span>
+              ${calc.custoAdicional > 0 ? `<span style="grid-column: 1 / -1;" data-testid="ativ-custo-adicional">Crédito ${fmtBRL(calc.custoCreditosEst)} + custos recorrentes (rateio) <b>${fmtBRL(calc.custoAdicional)}</b> <small>(${calc.custoAdicionalItens.map(it => escapeHtml(it.info)).join(', ')})</small></span>` : ''}
               <span style="grid-column: 1 / -1;">Lucro estimado: <b style="color:${calc.lucroEst >= 0 ? 'var(--primary)' : '#a02323'};">${fmtBRL(calc.lucroEst)}</b></span>
             </div>
           </div>
@@ -3165,7 +3222,7 @@ function whatsAppTeste(id) {
       clients.push(novoCliente);
       movimentacoes.push({
         data: new Date().toISOString(), tipo: 'use', tipoCliente: 'novo',
-        valor: valorVenda, quantidade: creditosUsar, taxa: taxa, formaPagamento: getFormaPagamento(novoCliente), ...(diasPeriodo > 30 ? { diasPeriodo } : {}),
+        valor: valorVenda, quantidade: creditosUsar, taxa: taxa, formaPagamento: getFormaPagamento(novoCliente), ...camposRateio(montarItensRateio(painelId, t.id, calc.unidades)), ...(diasPeriodo > 30 ? { diasPeriodo } : {}),
         planoNome: novoCliente.plano || '', pacoteId: pacoteIdDoPlanoNome(novoCliente.plano), clientId: novoCliente.id, clientNome: novoCliente.nome,
         painelId
       });
@@ -4538,7 +4595,46 @@ function aplicarDiasExtras() {
         if (!ocorr) return;
         porPainel[lc.painelId] = (porPainel[lc.painelId] || 0) + Number(lc.valor || 0) * ocorr;
       });
+      // Parte dos custos recorrentes já arrecadada nas renovações confirmadas (custo vinculado a um painel)
+      movimentacoes.forEach(m => {
+        if (m.tipo !== 'use' || !Array.isArray(m.custoAdicionalItens)) return;
+        m.custoAdicionalItens.forEach(it => {
+          const lc = lucrosCustos.find(l => lcKey(l) === it.key);
+          if (lc && lc.painelId && paineis.some(p => p.id === lc.painelId)) porPainel[lc.painelId] = (porPainel[lc.painelId] || 0) + (Number(it.valor) || 0);
+        });
+      });
       return porPainel;
+    }
+    /* Reserva dos custos recorrentes SEM painel vinculado: + parte arrecadada nas renovações − custo do serviço
+       já devido (cada mês fixo conta 1x, desde a criação). */
+    function computeReservaCustosSemPainel() {
+      const mkAtual = getCurrentMonthKey();
+      let total = 0;
+      movimentacoes.forEach(m => {
+        if (m.tipo !== 'use' || !Array.isArray(m.custoAdicionalItens)) return;
+        m.custoAdicionalItens.forEach(it => {
+          const lc = lucrosCustos.find(l => lcKey(l) === it.key);
+          if (lc && lc.painelId && paineis.some(p => p.id === lc.painelId)) return;   // já contado por painel
+          total += Number(it.valor) || 0;
+        });
+      });
+      // O custo só entra na reserva a partir do mês em que o rateio começou (1ª renovação com a cota) — sem cobrar meses antigos.
+      const primeiroMes = {};
+      movimentacoes.forEach(m => {
+        if (m.tipo !== 'use' || !Array.isArray(m.custoAdicionalItens)) return;
+        const mk = monthKey(m.data); if (!mk) return;
+        m.custoAdicionalItens.forEach(it => { if (!primeiroMes[it.key] || mk < primeiroMes[it.key]) primeiroMes[it.key] = mk; });
+      });
+      lucrosCustos.forEach(lc => {
+        if (!ehCustoRecorrente(lc) || (lc.painelId && paineis.some(p => p.id === lc.painelId))) return;
+        const inicio = primeiroMes[lcKey(lc)] || mkAtual;
+        const inicioLc = monthKey(lc.data) || mkAtual;
+        const ini = inicioLc > inicio ? inicioLc : inicio;
+        if (ini > mkAtual) return;
+        const [sy, sm] = ini.split('-').map(Number), [ey, em] = mkAtual.split('-').map(Number);
+        total -= Math.abs(Number(lc.valor) || 0) * (((ey - sy) * 12) + (em - sm) + 1);
+      });
+      return total;
     }
 
     /* Quantos clientes ativos (não vencidos) cada painel tem no momento. O painel de
@@ -4629,7 +4725,7 @@ function aplicarDiasExtras() {
                   </div>
                   <div class="painel-stat" title="Custo dos créditos usados neste painel no mês atual — reserve esse valor antes de contar como lucro.">
                     <div class="painel-stat-value" style="color: #a02323;" data-testid="painel-reserva-${p.id}">R$ ${reservaRecarga.toFixed(2)}</div>
-                    <div class="painel-stat-label">Reserva p/ Recarga</div>
+                    <div class="painel-stat-label">Reserva Custos</div>
                   </div>
                   <div class="painel-stat">
                     <div class="painel-stat-value" style="color: var(--primary);" data-testid="painel-clientes-ativos-${p.id}">${clientesAtivos}</div>
@@ -5032,6 +5128,13 @@ function aplicarDiasExtras() {
           ? `<span class="pill" style="background:rgba(57,255,20,.08); color: var(--primary); border-color: rgba(57,255,20,.3); font-size:11px;"><i class="fas fa-layer-group" style="margin-right:4px;"></i>${escapeHtml(getPainelNome(lc.painelId) || 'Painel removido')}</span>`
           : '';
         const dataStr = lc.data ? formatDateTimeSaoPaulo(lc.data) : '';
+        let rateioTxt = '';
+        if (ehCustoRecorrente(lc)) {
+          const r = rateioDoCusto(lc, null);
+          rateioTxt = r.pendentes > 0
+            ? ` • Rateio do mês: ${fmtBRL(r.mes)} por cliente (${fmtBRL(r.restante)} ÷ ${r.pendentes} a renovar)`
+            : ` • Rateio do mês: nenhum cliente a renovar (restante ${fmtBRL(r.restante)})`;
+        }
         return `
           <div class="list-item" data-testid="lc-item-${idx}">
             <div class="list-item-content">
@@ -5040,7 +5143,7 @@ function aplicarDiasExtras() {
                 <div class="list-item-text" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                   ${escapeHtml(lc.info)} ${fixoBadge} ${painelBadge}
                 </div>
-                <div class="list-item-sub">${tipo} • Cadastrado em ${dataStr}${lc.fixo ? ' • Replicado mensalmente' : ''}</div>
+                <div class="list-item-sub">${tipo} • Cadastrado em ${dataStr}${lc.fixo ? ' • Replicado mensalmente' : ''}${rateioTxt}</div>
               </div>
             </div>
             <div class="list-item-badge" style="color:${cor}; background:${lc.valor >= 0 ? 'rgba(57,255,20,.08)' : 'rgba(255,92,92,.08)'}; border-color:${lc.valor >= 0 ? 'rgba(57,255,20,.25)' : 'rgba(255,92,92,.25)'};">R$ ${Math.abs(lc.valor).toFixed(2)}</div>
@@ -5746,7 +5849,7 @@ function aplicarDiasExtras() {
       const taxas = totGeral ? totGeral.taxas : totMes.taxas;
       const liquido = modoResumo === 'todos' ? computeLiquidoAcumulado() : totMes.liquido;
       atualizarRotulosModoResumo(modoResumo);
-      const reservaTotal = Object.values(computeReservaRecargaPorPainel()).reduce((s, v) => s + v, 0);
+      const reservaTotal = Object.values(computeReservaRecargaPorPainel()).reduce((s, v) => s + v, 0) + computeReservaCustosSemPainel();
       const fmt = v => `R$ ${v.toFixed(2).replace('.', ',')}`;
       const elL = document.getElementById('dashTotalLucro');
       const elT = document.getElementById('dashTotalTaxas');
