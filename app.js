@@ -2401,15 +2401,13 @@ let renovacaoClienteAtual = null;
       const valorNum = parseValor(c.valor);
       const link = (c.linkRenovacao || (planoCad && planoCad.link) || '').trim();
       const linhas = [
-        `Nome: ${c.nome || ''}`,
-        `Data de início: ${formatDate(c.dataInicio || c.dataPagamento) || ''}`,
-        `Painel: ${getPainelNome(painelId) || ''}`,
-        ''
+        `📁 *Nome*: ${c.nome || ''}`,
+        `🗓️ *Data de início*: ${formatDate(c.dataInicio || c.dataPagamento) || ''}`,
+        `🌐 *Painel*: ${getPainelNome(painelId) || ''}`
       ];
-      if (c.tipoAcesso === 'codigo_resgate') linhas.push(`Código Resgate: ${c.codigoResgate || ''}`);   // último código enviado/cadastrado
-      else linhas.push(`Usuário: ${c.usuario || ''}`, `Senha: ${c.senha || ''}`);
-      linhas.push('', `Valor do Plano: ${valorNum > 0 ? fmtBRL(valorNum) : (c.valor || '')}`);
-      if (link) linhas.push(`Link de pagamento: ${link}`);
+      if (c.tipoAcesso !== 'codigo_resgate') linhas.push(`👤 *Usuário*: ${c.usuario || ''}`, `🔑 *Senha*: ${c.senha || ''}`);
+      linhas.push(`💰 *Valor*: ${valorNum > 0 ? fmtBRL(valorNum) : (c.valor || '')}`);
+      if (link) linhas.push('', `🔗 *Link de renovação*: ${link}`);
       linhas.push('', '🙏🏻 *Obrigado pela preferência!*');
       return linhas.join('\n');
     }
