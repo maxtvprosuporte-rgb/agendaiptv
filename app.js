@@ -2394,6 +2394,41 @@ let renovacaoClienteAtual = null;
         `<div class="detalhe-cliente-grid">${campos.map(([l, v, o]) => fichaCampoHtml(l, v, o)).join('')}</div>`, testid);
     }
 
+    /* Texto de cadastro do cliente, pronto para colar no WhatsApp. */
+    function montarTextoCadastroCliente(c) {
+      const planoCad = encontrarPlanoPorNome(c.plano);
+      const painelId = planoCad && planoCad.painelId ? planoCad.painelId : (paineis[0] ? paineis[0].id : '');
+      const valorNum = parseValor(c.valor);
+      const link = (c.linkRenovacao || (planoCad && planoCad.link) || '').trim();
+      const linhas = [
+        `Nome: ${c.nome || ''}`,
+        `Data de início: ${formatDate(c.dataInicio || c.dataPagamento) || ''}`,
+        `Painel: ${getPainelNome(painelId) || ''}`,
+        ''
+      ];
+      if (c.tipoAcesso === 'codigo_resgate') linhas.push(`Código Resgate: ${c.codigoResgate || ''}`);   // último código enviado/cadastrado
+      else linhas.push(`Usuário: ${c.usuario || ''}`, `Senha: ${c.senha || ''}`);
+      linhas.push('', `Valor do Plano: ${valorNum > 0 ? fmtBRL(valorNum) : (c.valor || '')}`);
+      if (link) linhas.push(`Link de pagamento: ${link}`);
+      linhas.push('', '🙏🏻 *Obrigado pela preferência!*');
+      return linhas.join('\n');
+    }
+    function copiarCadastroCliente(id) {
+      const c = clients.find(x => x.id === id); if (!c) return;
+      const texto = montarTextoCadastroCliente(c);
+      const ok = () => showToast('Cadastro copiado!');
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = texto; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); ok();
+        } catch (e) { showToast('Não foi possível copiar.', true); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok).catch(fallback);
+      else fallback();
+    }
+    window.copiarCadastroCliente = copiarCadastroCliente;
+
     function abrirDetalheCliente(id, origemTab) {
       const c = clients.find(x => x.id === id);
       if (!c) return;
@@ -2438,6 +2473,7 @@ let renovacaoClienteAtual = null;
           <div class="detalhe-cliente-header">
             <span class="pill ${st.cls}">${escapeHtml(st.label)}</span>
             <span class="painel-badge ${getPainelIdxClass(painelId)}"><i class="fas fa-layer-group" style="font-size:9px;"></i> ${escapeHtml(painelNome)}</span>
+            <button type="button" class="btn-secondary" style="margin-left:auto; padding:7px 14px; min-height:0; font-size:13px;" onclick="copiarCadastroCliente('${c.id}')" data-testid="ficha-copiar-cadastro-${c.id}"><i class="fas fa-copy"></i> Copiar cadastro</button>
           </div>
           ${bloqueioHtml}
           ${fichaSubBoxCamposHtml('fa-user', 'Dados do cliente', [
