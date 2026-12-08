@@ -4617,29 +4617,22 @@ function aplicarDiasExtras() {
          + custo dos créditos consumidos (renovação, novo cliente, dias extras, mês grátis...)
          − valor gasto nas recargas/compras de créditos do painel
          ± Lucro/Custo extra vinculado ao painel (fixo conta 1x por mês desde a criação) */
+    /* Reserva Custos por painel — só se move quando um cliente RENOVA ou ATIVA (movimentação 'use' confirmada):
+       + custo dos créditos consumidos nessa renovação (custo atribuído pelo preço das recargas, na ordem de uso)
+       + parte dos custos adicionais (painel ou serviço) rateada nessa renovação.
+       Recarga de painel, lançamento de custo/lucro e pagamentos pendentes NÃO aparecem aqui antes de o cliente
+       renovar: o custo vai sendo diluído nas renovações, e se um cliente não renova, a parte dos demais sobe. */
     function computeReservaRecargaPorPainel() {
-      const mkAtual = getCurrentMonthKey();
       const custoAtribuido = computeCustoCreditoAtribuido();
       const porPainel = {};
       const primeiroPainelId = paineis[0] && paineis[0].id;
       const pidDe = m => (m.painelId && paineis.some(p => p.id === m.painelId)) ? m.painelId : primeiroPainelId;
       movimentacoes.forEach(m => {
-        if (m.tipo === 'use') {
-          const pid = pidDe(m); if (!pid) return;
-          porPainel[pid] = (porPainel[pid] || 0) + (custoAtribuido.get(m) || 0);
-        } else if (m.tipo === 'add') {
-          const pid = pidDe(m); if (!pid) return;
-          porPainel[pid] = (porPainel[pid] || 0) - (Number(m.custo) || 0);   // recarga sai da reserva
-        }
+        if (m.tipo !== 'use') return;
+        const pid = pidDe(m); if (!pid) return;
+        porPainel[pid] = (porPainel[pid] || 0) + (custoAtribuido.get(m) || 0);
       });
-      lucrosCustos.forEach(lc => {
-        if (!lc.painelId || !paineis.some(p => p.id === lc.painelId)) return;
-        if (Number(lc.valor) < 0) return;   // custo (painel ou serviço) entra pelo rateio arrecadado nas renovações (abaixo); aqui só lucro vinculado
-        const ocorr = ocorrenciasLucroCustoAcumuladas(lc, mkAtual);
-        if (!ocorr) return;
-        porPainel[lc.painelId] = (porPainel[lc.painelId] || 0) + Number(lc.valor || 0) * ocorr;
-      });
-      // Parte dos custos recorrentes já arrecadada nas renovações confirmadas (custo vinculado a um painel)
+      // Parte dos custos adicionais arrecadada nas renovações confirmadas (custo vinculado a um painel)
       movimentacoes.forEach(m => {
         if (m.tipo !== 'use' || !Array.isArray(m.custoAdicionalItens)) return;
         m.custoAdicionalItens.forEach(it => {
@@ -5851,8 +5844,8 @@ function aplicarDiasExtras() {
       if (elT) elT.textContent = fmt(taxas);
       if (elN) { elN.textContent = fmt(liquido); elN.style.color = liquido >= 0 ? 'var(--info)' : '#ff9b9b'; }
       if (elE) elE.textContent = fmt(computeLucroEstimadoMes());
-      // Reserva acumulada (não zera na virada do mês): custo dos créditos consumidos,
-      // menos o que já foi gasto em recargas, ± lançamentos vinculados ao painel.
+      // Reserva Custos (acumulada, não zera na virada do mês): só cresce quando o cliente renova/ativa —
+      // custo dos créditos consumidos + custos adicionais (painel e serviço) rateados nessas renovações.
       if (elR) { elR.textContent = fmt(reservaTotal); elR.style.color = reservaTotal >= 0 ? '#a02323' : '#ff9b9b'; }
 
       atualizarFiltrosDashboardGrafico();
