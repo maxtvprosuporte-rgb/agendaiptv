@@ -130,27 +130,20 @@
 
     <section id="dashboard" class="panel">
       <!-- INDICADORES GERAIS (financeiro + clientes, tudo junto) -->
-      <div class="dash-view-toggle" role="group" aria-label="Modo de visualização" data-testid="dash-view-toggle">
-        <span class="dash-view-label"><i class="fas fa-eye"></i> Visualização</span>
-        <div class="dash-view-seg">
-          <button type="button" data-dash-modo="mes" onclick="setDashModoResumo('mes')" data-testid="dash-modo-mes">Mês atual</button>
-          <button type="button" data-dash-modo="todos" onclick="setDashModoResumo('todos')" data-testid="dash-modo-todos">Todos os meses</button>
-        </div>
-      </div>
       <div class="credit-stats" style="margin-bottom: 18px;">
-        <div class="credit-stat-card" title="Mês atual: resultado do mês corrente. Todos os meses: acumulado desde o início (só diminui com retiradas lançadas em Custo/Lucro).">
+        <div class="credit-stat-card" title="Total de todos os meses (acumulado). Já desconta custos, taxas e as retiradas lançadas em Custo/Lucro, quando houver.">
           <div class="credit-stat-value" id="dashTotalLiquido" style="color: var(--info);">R$ 0,00</div>
-          <div class="credit-stat-label" id="dashLblLiquido">Lucro Líquido (Mês)</div>
+          <div class="credit-stat-label" id="dashLblLiquido">Lucro Líquido (Todos os meses)</div>
         </div>
-        <div class="credit-stat-card">
+        <div class="credit-stat-card" title="Previsão só do mês atual: clientes que vencem neste mês, já sem a taxa do plano.">
           <div class="credit-stat-value" id="dashLucroEstimado" style="color: var(--warning);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblEstimado">Lucro Estimado (Mês)</div>
         </div>
-        <div class="credit-stat-card">
+        <div class="credit-stat-card" title="Valor geral do mês atual inteiro (renovações e novos clientes), já sem as taxas.">
           <div class="credit-stat-value" id="dashTotalLucro" style="color: var(--primary);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblTotal">Valor Total (Mês)</div>
         </div>
-        <div class="credit-stat-card" title="Acumulado: não zera na virada do mês. Aumenta com os créditos consumidos (renovações, dias extras...) e diminui quando o painel é recarregado.">
+        <div class="credit-stat-card" title="Acumulado: não zera na virada do mês. Soma o custo de todos os créditos vendidos (renovações, dias extras...) mais os custos adicionais rateados nas renovações; diminui quando o painel é recarregado.">
           <div class="credit-stat-value" id="dashReservaRecarga" style="color: #a02323;">R$ 0,00</div>
           <div class="credit-stat-label">Reserva Custos</div>
         </div>
