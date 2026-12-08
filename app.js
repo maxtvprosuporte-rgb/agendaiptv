@@ -1361,6 +1361,15 @@ function copyMessage(id) {
        custo do crédito. A cota = (valor do mês − o que já foi rateado) ÷ clientes ainda por renovar; quem não
        renova no mês (bloqueado, vencido sem renovar) sai da conta e a parte dos demais é recalculada. */
     function lcKey(lc) { return String(lc.id || lc.data || ''); }
+    /* Todo CUSTO (valor negativo) vira custo adicional das renovações do mês:
+       • fixo do mês → todo mês a partir do cadastro; "só neste mês" → apenas no mês do cadastro.
+       • com painel selecionado → dividido entre os clientes desse painel;
+       • sem painel (= "Serviço") → dividido entre todos os clientes de todos os painéis. */
+    function custoRateadoNoMes(lc, mk) {
+      if (!lc || !(Number(lc.valor) < 0)) return false;
+      const ini = monthKey(lc.data); if (!ini) return false;
+      return lc.fixo ? ini <= mk : ini === mk;
+    }
     function ehCustoRecorrente(lc) { return !!lc && !!lc.fixo && Number(lc.valor) < 0; }
     function painelIdDoCliente(c) {
       const pl = encontrarPlanoPorNome(c.plano);
@@ -1394,7 +1403,7 @@ function copyMessage(id) {
     function montarItensRateio(painelId, selfId, unidades) {
       const mk = getCurrentMonthKey();
       return lucrosCustos
-        .filter(lc => ehCustoRecorrente(lc) && monthKey(lc.data) && monthKey(lc.data) <= mk && custoNoEscopo(lc, painelId))
+        .filter(lc => custoRateadoNoMes(lc, mk) && custoNoEscopo(lc, painelId))
         .map(lc => { const r = rateioDoCusto(lc, selfId); return { key: r.key, info: r.info, mes: r.mes, valor: r2(r.mes * (unidades || 1)) }; })
         .filter(it => it.valor > 0 || it.mes > 0);
     }
@@ -4625,7 +4634,7 @@ function aplicarDiasExtras() {
       });
       lucrosCustos.forEach(lc => {
         if (!lc.painelId || !paineis.some(p => p.id === lc.painelId)) return;
-        if (ehCustoRecorrente(lc)) return;   // custo recorrente entra pelo rateio arrecadado nas renovações (abaixo)
+        if (Number(lc.valor) < 0) return;   // custo (painel ou serviço) entra pelo rateio arrecadado nas renovações (abaixo); aqui só lucro vinculado
         const ocorr = ocorrenciasLucroCustoAcumuladas(lc, mkAtual);
         if (!ocorr) return;
         porPainel[lc.painelId] = (porPainel[lc.painelId] || 0) + Number(lc.valor || 0) * ocorr;
@@ -4862,7 +4871,7 @@ function aplicarDiasExtras() {
       const lcPainelSel = document.getElementById('lc_painel');
       if (lcPainelSel) {
         const cur = lcPainelSel.value;
-        lcPainelSel.innerHTML = '<option value="">Nenhum (não afeta reserva de nenhum painel)</option>' + paineis.map(p => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('');
+        lcPainelSel.innerHTML = '<option value="">Serviço — dividir entre todos os clientes de todos os painéis</option>' + paineis.map(p => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('');
         lcPainelSel.value = (cur && paineis.some(p => p.id === cur)) ? cur : '';
       }
       atualizarSelectAplicativos();
@@ -5118,10 +5127,10 @@ function aplicarDiasExtras() {
       const editando = lcEditandoIdx !== null;
       voltarChooserLucroCusto();
       const painelNome = painelId ? (getPainelNome(painelId) || '') : '';
-      showToast(
-        (editando ? 'Lançamento atualizado.' : (fixo ? 'Lucro/Custo fixo adicionado (recorrente).' : 'Lucro/Custo adicionado.')) +
-        (painelNome ? ` Ajustado na reserva do painel ${painelNome}.` : '')
-      );
+      const destino = valor < 0
+        ? (painelNome ? ` Será rateado entre os clientes do painel ${painelNome} nas renovações.` : ' Será rateado entre todos os clientes (serviço) nas renovações.')
+        : (painelNome ? ` Ajustado na reserva do painel ${painelNome}.` : '');
+      showToast((editando ? 'Lançamento atualizado.' : (fixo ? 'Lucro/Custo fixo adicionado (recorrente).' : 'Lucro/Custo adicionado.')) + destino);
       try { atualizarListaLucrosCustos(); } catch (e) {}
       try { atualizarSelectMesGestao(); } catch (e) {}
       try { atualizarStatsFinanceiras(); } catch (e) {}
@@ -5144,10 +5153,10 @@ function aplicarDiasExtras() {
           : '';
         const painelBadge = lc.painelId
           ? `<span class="pill" style="background:rgba(57,255,20,.08); color: var(--primary); border-color: rgba(57,255,20,.3); font-size:11px;"><i class="fas fa-layer-group" style="margin-right:4px;"></i>${escapeHtml(getPainelNome(lc.painelId) || 'Painel removido')}</span>`
-          : '';
+          : (lc.valor < 0 ? `<span class="pill" style="background:rgba(120,140,255,.10); color:var(--info); border-color:rgba(120,140,255,.35); font-size:11px;"><i class="fas fa-concierge-bell" style="margin-right:4px;"></i>Serviço (todos os painéis)</span>` : '');
         const dataStr = lc.data ? formatDateTimeSaoPaulo(lc.data) : '';
         let rateioTxt = '';
-        if (ehCustoRecorrente(lc)) {
+        if (custoRateadoNoMes(lc, getCurrentMonthKey())) {
           const r = rateioDoCusto(lc, null);
           rateioTxt = r.pendentes > 0
             ? ` • Rateio do mês: ${fmtBRL(r.mes)} por cliente (${fmtBRL(r.restante)} ÷ ${r.pendentes} a renovar)`

@@ -510,15 +510,15 @@
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label" for="lc_painel"><i class="fas fa-layer-group"></i> De qual reserva esse valor está sendo utilizado?</label>
-              <p class="card-hint" style="margin: 0 0 10px;">Se esse lucro ou custo tem a ver com um painel específico (ex: pagou algo com o dinheiro reservado pra recarga, ou é uma renda extra pra ajudar a recarregar), selecione o painel — o valor entra ou sai automaticamente da "Reserva Custos" daquele painel. Se não tem relação com nenhum painel, deixe em "Nenhum".</p>
+              <label class="form-label" for="lc_painel"><i class="fas fa-layer-group"></i> Onde esse custo será aplicado?</label>
+              <p class="card-hint" style="margin: 0 0 10px;">Para <b>custo</b> (valor negativo): o valor sai do lucro e é incluído como <b>custo adicional</b> em todo cliente que renovar. Com um <b>painel</b> selecionado, divide entre os clientes daquele painel; em <b>Serviço</b>, divide entre todos os clientes de todos os painéis. Lucro (valor positivo) com painel selecionado continua entrando na "Reserva Custos" do painel.</p>
               <select id="lc_painel" class="form-select" data-testid="lc-painel">
-                <option value="">Nenhum (não afeta reserva de nenhum painel)</option>
+                <option value="">Serviço — dividir entre todos os clientes de todos os painéis</option>
               </select>
             </div>
             <div class="form-group">
               <label class="form-label"><i class="fas fa-redo"></i> Isso se repete todo mês, ou só agora?</label>
-              <p class="card-hint" style="margin: 0 0 10px;">Escolha uma das opções abaixo pra salvar: fixo repete automaticamente todo mês a partir de hoje; só neste mês lança uma única vez. Custo fixo (valor negativo) é rateado: o valor do mês é dividido entre os clientes que ainda vão renovar e cada renovação soma a sua parte ao custo do crédito; se algum cliente não renovar, a parte dos demais é recalculada.</p>
+              <p class="card-hint" style="margin: 0 0 10px;">Escolha uma das opções abaixo pra salvar: fixo repete automaticamente todo mês a partir de hoje; só neste mês lança uma única vez. Todo custo é rateado: o valor do mês é dividido entre os clientes que ainda vão renovar (do painel escolhido ou, em Serviço, de todos os painéis) e cada renovação soma a sua parte ao custo do crédito; se algum cliente não renovar, a parte dos demais é recalculada. Fixo repete todo mês; "só neste mês" vale apenas para o mês do cadastro.</p>
               <div class="radio-group" role="group" aria-label="Salvar lucro/custo">
                 <button type="button" class="radio-option" onclick="salvarLucroCusto(false)" data-testid="lc-fixo-nao"><i class="fas fa-calendar-day"></i> Salvar só neste mês</button>
                 <button type="button" class="radio-option" onclick="salvarLucroCusto(true)" data-testid="lc-fixo-sim"><i class="fas fa-sync-alt"></i> Salvar como fixo do mês</button>
