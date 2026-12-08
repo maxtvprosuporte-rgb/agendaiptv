@@ -4654,6 +4654,1139 @@ function aplicarDiasExtras() {
       });
       return total;
     }
+
+    /* Quantos clientes ativos (não vencidos) cada painel tem no momento. O painel de
+       um cliente vem do Plano cadastrado nele (mesma regra usada em toda a renovação);
+       se o plano não existir mais, cai no primeiro painel, igual ao resto do sistema. */
+    function contarClientesAtivosPorPainel() {
+      const contagem = {};
+      const primeiroPainelId = paineis[0] && paineis[0].id;
+      clients.forEach(c => {
+        const diff = getDaysUntil(c);
+        const ativo = diff === null || diff >= 0;
+        if (!ativo) return;
+        const plano = encontrarPlanoPorNome(c.plano);
+        const pid = (plano && plano.painelId && paineis.some(p => p.id === plano.painelId)) ? plano.painelId : primeiroPainelId;
+        if (!pid) return;
+        contagem[pid] = (contagem[pid] || 0) + 1;
+      });
+      return contagem;
+    }
+
+    function atualizarCreditos() {
+      // Cálculo por painel
+      const stats = {};
+      paineis.forEach(p => { stats[p.id] = { disponiveis: 0, usados: 0, reservados: 0, custoTotal: 0 }; });
+      movimentacoes.forEach(m => {
+        const pid = m.painelId && stats[m.painelId] ? m.painelId : paineis[0].id;
+        const s = stats[pid];
+        if (m.tipo === 'add') { s.disponiveis += Number(m.quantidade) || 0; s.custoTotal += Number(m.custo) || 0; }
+        else if (m.tipo === 'use') { s.usados += Number(m.quantidade) || 0; s.disponiveis -= Number(m.quantidade) || 0; }
+        else if (m.tipo === 'reserve') { s.reservados += Number(m.quantidade) || 0; s.disponiveis -= Number(m.quantidade) || 0; }
+      });
+      const mkAtual = getCurrentMonthKey();
+      const reservaPorPainel = computeReservaRecargaPorPainel();
+      const clientesAtivosPorPainel = contarClientesAtivosPorPainel();
+      const grid = document.getElementById('paineisGrid');
+      if (grid) {
+        grid.innerHTML = paineis.map((p, idx) => {
+          const s = stats[p.id];
+          const cls = idx === 0 ? '' : 'painel-' + ((idx % 2) + 1);
+          const disp = Number.isInteger(s.disponiveis) ? s.disponiveis : s.disponiveis.toFixed(3);
+          const usd = Number.isInteger(s.usados) ? s.usados : s.usados.toFixed(3);
+          const res = Number.isInteger(s.reservados) ? s.reservados : s.reservados.toFixed(3);
+          const reservaRecarga = reservaPorPainel[p.id] || 0;
+          const clientesAtivos = clientesAtivosPorPainel[p.id] || 0;
+          const cor = p.cor || '#39ff14';
+          const logoHtml = p.logo
+            ? `<img class="painel-logo" src="${escapeHtml(p.logo)}" alt="Logo ${escapeHtml(p.nome)}" data-testid="painel-logo-${p.id}" />`
+            : `<div class="painel-logo-empty" data-testid="painel-logo-empty-${p.id}"><i class="fas fa-image"></i></div>`;
+          const logoRemoveBtn = p.logo
+            ? `<button type="button" class="painel-brand-btn danger" data-action="remove-logo" data-painel-id="${p.id}" data-testid="painel-logo-remove-${p.id}"><i class="fas fa-trash"></i> Remover</button>`
+            : '';
+          return `
+            <div class="painel-box ${cls}" data-testid="painel-box-${p.id}" style="--painel-color: ${cor};">
+              <div class="painel-box-head">
+                <span class="painel-box-tag">Painel ${idx + 1}</span>
+                <input class="painel-name-input" type="text" value="${escapeHtml(p.nome)}" data-painel-id="${p.id}" data-testid="painel-nome-${p.id}" />
+                <button type="button" class="painel-box-delete" onclick="removerPainel('${p.id}')" title="Excluir painel" data-testid="painel-excluir-${p.id}"><i class="fas fa-trash-alt"></i></button>
+              </div>
+              <div class="painel-body">
+                <div class="painel-brand-row">
+                  ${logoHtml}
+                  <div class="painel-brand-actions">
+                    <button type="button" class="painel-brand-btn" data-action="upload-logo" data-painel-id="${p.id}" data-testid="painel-logo-upload-${p.id}"><i class="fas fa-upload"></i> ${p.logo ? 'Trocar logo' : 'Enviar logo'}</button>
+                    ${logoRemoveBtn}
+                  </div>
+                  <label class="painel-color-wrap" title="Cor do painel">
+                    <input type="color" class="painel-color-swatch" value="${cor}" data-painel-id="${p.id}" data-testid="painel-cor-${p.id}" />
+                    <span class="painel-color-label">${cor.toUpperCase()}</span>
+                  </label>
+                  <input type="file" accept="image/*" class="painel-file-hidden" data-painel-file="${p.id}" data-testid="painel-logo-file-${p.id}" />
+                </div>
+                <div class="painel-stats">
+                  <div class="painel-stat">
+                    <div class="painel-stat-value" data-testid="painel-disp-${p.id}">${disp}</div>
+                    <div class="painel-stat-label">Disponíveis</div>
+                  </div>
+                  <div class="painel-stat">
+                    <div class="painel-stat-value" style="color: var(--warning);" data-testid="painel-res-${p.id}">${res}</div>
+                    <div class="painel-stat-label">Reservados</div>
+                  </div>
+                  <div class="painel-stat">
+                    <div class="painel-stat-value" style="color: var(--info);" data-testid="painel-usd-${p.id}">${usd}</div>
+                    <div class="painel-stat-label">Usados</div>
+                  </div>
+                  <div class="painel-stat">
+                    <div class="painel-stat-value" style="color: #ff9b9b;" data-testid="painel-custo-${p.id}">R$ ${s.custoTotal.toFixed(2)}</div>
+                    <div class="painel-stat-label">Custo Total</div>
+                  </div>
+                  <div class="painel-stat" title="Custo dos créditos usados neste painel no mês atual — reserve esse valor antes de contar como lucro.">
+                    <div class="painel-stat-value" style="color: #a02323;" data-testid="painel-reserva-${p.id}">R$ ${reservaRecarga.toFixed(2)}</div>
+                    <div class="painel-stat-label">Reserva Custos</div>
+                  </div>
+                  <div class="painel-stat">
+                    <div class="painel-stat-value" style="color: var(--primary);" data-testid="painel-clientes-ativos-${p.id}">${clientesAtivos}</div>
+                    <div class="painel-stat-label">Clientes Ativos</div>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+        // Wire rename inputs
+        grid.querySelectorAll('.painel-name-input').forEach(inp => {
+          inp.addEventListener('change', (e) => {
+            const pid = e.target.getAttribute('data-painel-id');
+            const novo = (e.target.value || '').trim();
+            if (!novo) { e.target.value = getPainelNome(pid); return; }
+            const target = paineis.find(p => p.id === pid);
+            if (target) {
+              target.nome = novo;
+              salvarPaineis();
+              atualizarSelectsPaineis();
+              if (typeof atualizarSelectDxPaineis === 'function') atualizarSelectDxPaineis();
+              atualizarListaPacotes();
+              atualizarListaPlanos();
+              renderDashboard(); renderClientes();
+              showToast(`Painel renomeado para "${novo}"`);
+            }
+          });
+        });
+        // Wire color pickers
+        grid.querySelectorAll('.painel-color-swatch').forEach(inp => {
+          const sync = (e) => {
+            const pid = e.target.getAttribute('data-painel-id');
+            const novo = String(e.target.value || '').toLowerCase();
+            if (!/^#[0-9a-f]{6}$/.test(novo)) return;
+            const target = paineis.find(p => p.id === pid);
+            if (!target) return;
+            target.cor = novo;
+            salvarPaineis();
+            const box = e.target.closest('.painel-box');
+            if (box) box.style.setProperty('--painel-color', novo);
+            const lbl = e.target.parentElement && e.target.parentElement.querySelector('.painel-color-label');
+            if (lbl) lbl.textContent = novo.toUpperCase();
+          };
+          inp.addEventListener('input', sync);
+          inp.addEventListener('change', (e) => { sync(e); showToast('Cor do painel atualizada.'); });
+        });
+        // Wire logo upload / remove
+        grid.querySelectorAll('[data-action="upload-logo"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-painel-id');
+            const file = grid.querySelector(`input[data-painel-file="${pid}"]`);
+            if (file) file.click();
+          });
+        });
+        grid.querySelectorAll('[data-action="remove-logo"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-painel-id');
+            const target = paineis.find(p => p.id === pid);
+            if (!target) return;
+            target.logo = '';
+            salvarPaineis();
+            atualizarCreditos();
+            showToast('Logo removida.');
+          });
+        });
+        grid.querySelectorAll('input[data-painel-file]').forEach(inp => {
+          inp.addEventListener('change', (e) => {
+            const pid = inp.getAttribute('data-painel-file');
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            if (!/^image\//.test(file.type)) { showToast('Selecione um arquivo de imagem.'); inp.value = ''; return; }
+            if (file.size > 1024 * 1024) { showToast('Imagem muito grande (máx. 1 MB).'); inp.value = ''; return; }
+            const reader = new FileReader();
+            reader.onload = () => {
+              const target = paineis.find(p => p.id === pid);
+              if (!target) return;
+              target.logo = String(reader.result || '');
+              salvarPaineis();
+              atualizarCreditos();
+              showToast('Logo atualizada.');
+            };
+            reader.readAsDataURL(file);
+          });
+        });
+      }
+    }
+
+    function atualizarSelectsPaineis() {
+      const ids = ['pacotePainel', 'planoPainel', 'creditoAvulsoPainel', 'apPainel'];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const cur = el.value;
+        el.innerHTML = paineis.map(p => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('');
+        if (cur && paineis.some(p => p.id === cur)) el.value = cur;
+      });
+      // Selects de painel dos formulários de Teste/Cliente: começam vazios (sem
+      // pré-selecionar nenhum painel) para forçar a escolha explícita antes de
+      // liberar a lista de aplicativos daquele painel.
+      const idsComPlaceholder = ['painel', 'nc_painel', 'ec_painel'];
+      idsComPlaceholder.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const cur = el.value;
+        el.innerHTML = '<option value="">Selecione um painel</option>' + paineis.map(p => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('');
+        el.value = (cur && paineis.some(p => p.id === cur)) ? cur : '';
+      });
+      // Filtro da lista de Aplicativos: "Todos os painéis" + cada painel cadastrado.
+      const filtroAp = document.getElementById('filtroPainelAplicativos');
+      if (filtroAp) {
+        const cur = filtroAp.value;
+        filtroAp.innerHTML = '<option value="">Todos os painéis</option>' + paineis.map(p => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('');
+        filtroAp.value = (cur && paineis.some(p => p.id === cur)) ? cur : '';
+      }
+      // Lucro/Custo Extra: de qual painel esse valor está sendo utilizado (opcional).
+      const lcPainelSel = document.getElementById('lc_painel');
+      if (lcPainelSel) {
+        const cur = lcPainelSel.value;
+        lcPainelSel.innerHTML = '<option value="">Nenhum (não afeta reserva de nenhum painel)</option>' + paineis.map(p => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('');
+        lcPainelSel.value = (cur && paineis.some(p => p.id === cur)) ? cur : '';
+      }
+      atualizarSelectAplicativos();
+    }
+
+    function renderMovimentacaoHtml(m, realIdx) {
+      const data = formatDateTimeSaoPaulo(m.data);
+      const tipos = { novo: 'Cliente Novo', renovacao: 'Renovação', nao_renovou: 'Não Renovou', avulso: 'Desconto avulso', dias_extras: 'Dias extras' };
+      if (m.tipo === 'add') {
+        const labelInfo = m.info ? `${escapeHtml(m.info)}: ` : '';
+        const avulsoTag = m.avulso ? ' <span class="pill pill-ok" style="font-size:10.5px;">avulso</span>' : '';
+        return `
+          <div class="list-item">
+            <div class="list-item-content">
+              <div class="list-item-icon" style="color: var(--primary);"><i class="fas fa-plus-circle"></i></div>
+              <div style="flex:1; min-width:0;">
+                <div class="list-item-text">${labelInfo}${m.quantidade} créditos${avulsoTag}</div>
+                <div class="list-item-sub">${data} • Custo: R$ ${(m.custo || 0).toFixed(2)}</div>
+              </div>
+            </div>
+            <button class="btn-secondary" onclick="editarMovimentacao(${realIdx})"><i class="fas fa-edit"></i></button>
+            <button class="btn-danger" onclick="removerMovimentacao(${realIdx})"><i class="fas fa-trash"></i></button>
+          </div>`;
+      } else if (m.tipo === 'reserve') {
+        const qtd = formatCreditos(m.quantidade || 0);
+        const painelNome = getPainelNome(m.painelId);
+        const valor = Number(m.pagamentoValor) || 0;
+        return `
+          <div class="list-item">
+            <div class="list-item-content">
+              <div class="list-item-icon" style="color: var(--warning);"><i class="fas fa-lock"></i></div>
+              <div style="flex:1; min-width:0;">
+                <div class="list-item-text">${m.clientNome ? escapeHtml(m.clientNome) : 'Pagamento pendente'} <span style="opacity:.6; font-weight:500;">• Crédito reservado</span></div>
+                <div class="list-item-sub">${data} • ${qtd} créd. reservados${painelNome ? ` • ${escapeHtml(painelNome)}` : ''}${valor ? ` • R$ ${valor.toFixed(2)}` : ''}</div>
+              </div>
+            </div>
+          </div>`;
+      } else if (m.tipo === 'churn') {
+        return `
+          <div class="list-item">
+            <div class="list-item-content">
+              <div class="list-item-icon" style="color: var(--warning);"><i class="fas fa-user-times"></i></div>
+              <div style="flex:1; min-width:0;">
+                <div class="list-item-text">Não Renovaram (legado): ${m.quantidade} cliente(s)</div>
+                <div class="list-item-sub">${data} • Sem impacto nos créditos</div>
+              </div>
+            </div>
+            <button class="btn-danger" onclick="removerMovimentacao(${realIdx})"><i class="fas fa-trash"></i></button>
+          </div>`;
+      } else if (m.tipo === 'teste') {
+        return `
+          <div class="list-item">
+            <div class="list-item-content">
+              <div class="list-item-icon" style="color: var(--info);"><i class="fas fa-flask"></i></div>
+              <div style="flex:1; min-width:0;">
+                <div class="list-item-text">${m.nome ? `<i class="fas fa-user" style="font-size:11px; color:var(--primary); margin-right:6px;"></i>${escapeHtml(m.nome)} <span style="opacity:.6; font-weight:500;">• Teste criado</span>` : 'Teste criado'}</div>
+                <div class="list-item-sub">${data} • Sem impacto nos créditos</div>
+              </div>
+            </div>
+            <button class="btn-danger" onclick="removerMovimentacao(${realIdx})"><i class="fas fa-trash"></i></button>
+          </div>`;
+      } else if (m.tipo === 'teste_excluido') {
+        return `
+          <div class="list-item">
+            <div class="list-item-content">
+              <div class="list-item-icon" style="color: #ff9b9b;"><i class="fas fa-vial-circle-check"></i></div>
+              <div style="flex:1; min-width:0;">
+                <div class="list-item-text">${m.nome ? `<i class="fas fa-user" style="font-size:11px; color:#ff9b9b; margin-right:6px;"></i>${escapeHtml(m.nome)} <span style="opacity:.6; font-weight:500;">• Teste excluído</span>` : 'Teste excluído'}</div>
+                <div class="list-item-sub">${data} • Sem impacto nos créditos</div>
+              </div>
+            </div>
+            <button class="btn-danger" onclick="removerMovimentacao(${realIdx})"><i class="fas fa-trash"></i></button>
+          </div>`;
+      } else {
+        const qtdDec = Number(m.quantidade) || 0;
+        const qtdInfo = qtdDec > 0
+          ? ` • -${qtdDec === Math.floor(qtdDec) ? qtdDec : qtdDec.toFixed(3)} créd.`
+          : '';
+        const taxaInfo = (m.taxa && m.taxa > 0) ? ` • <span style="color:var(--warning);">Taxa R$ ${m.taxa.toFixed(2)}</span>` : '';
+        const planoInfo = m.planoNome ? ` • ${escapeHtml(m.planoNome)}` : '';
+        const diasInfo = (m.tipoCliente === 'dias_extras' && m.diasExtras) ? ` • <span style="color:var(--info);">${m.diasExtras} dia${m.diasExtras === 1 ? '' : 's'}</span>` : '';
+        const tipoLabel = tipos[m.tipoCliente] || m.tipoCliente;
+        const cliente = m.clientNome ? escapeHtml(m.clientNome) : '';
+        const corTipo = m.tipoCliente === 'novo' ? 'var(--primary)'
+          : (m.tipoCliente === 'renovacao' ? 'var(--info)'
+          : (m.tipoCliente === 'dias_extras' ? 'var(--warning)'
+          : (m.tipoCliente === 'avulso' ? '#ff9b9b' : '#ff9b9b')));
+        const icone = m.tipoCliente === 'novo' ? 'user-plus'
+          : (m.tipoCliente === 'renovacao' ? 'rotate-right'
+          : (m.tipoCliente === 'dias_extras' ? 'calendar-plus'
+          : (m.tipoCliente === 'avulso' ? 'minus-circle' : 'minus-circle')));
+        return `
+          <div class="list-item">
+            <div class="list-item-content">
+              <div class="list-item-icon" style="color: ${corTipo};"><i class="fas fa-${icone}"></i></div>
+              <div style="flex:1; min-width:0;">
+                <div class="list-item-text">${cliente ? `<i class="fas fa-user" style="font-size:11px; color:${corTipo}; margin-right:6px;"></i>${cliente} <span style="opacity:.6; font-weight:500;">• ${tipoLabel}</span>` : tipoLabel}</div>
+                <div class="list-item-sub">${data} • R$ ${(m.valor || 0).toFixed(2)}${qtdInfo}${diasInfo}${planoInfo}${taxaInfo}</div>
+              </div>
+            </div>
+            <button class="btn-secondary" onclick="editarMovimentacao(${realIdx})"><i class="fas fa-edit"></i></button>
+            <button class="btn-danger" onclick="removerMovimentacao(${realIdx})"><i class="fas fa-trash"></i></button>
+          </div>`;
+      }
+    }
+
+    function atualizarHistorico() {
+      const container = document.getElementById('historicoRecargas');
+      const pagEl = document.getElementById('paginationHistorico');
+      const cnt = document.getElementById('countHistorico');
+      if (cnt) cnt.textContent = movimentacoes.length;
+      if (!container) return;
+      if (movimentacoes.length === 0) {
+        container.innerHTML = '<div class="empty-state"><i class="fas fa-history"></i><p>Nenhuma movimentação registrada</p></div>';
+        if (pagEl) pagEl.innerHTML = '';
+        return;
+      }
+      const listaComIdx = movimentacoes.map((m, i) => ({ m, i })).sort((a, b) => (new Date(b.m.data)) - (new Date(a.m.data)));
+      const pag = paginate(listaComIdx, state.historicoPage); state.historicoPage = pag.safePage;
+      container.innerHTML = pag.items.map(({ m, i }) => renderMovimentacaoHtml(m, i)).join('');
+      renderPagination(pagEl, pag.safePage, pag.totalPages, 'changeHistoricoPage');
+    }
+
+    function editarMovimentacao(idx) {
+      movimentacaoEditando = idx;
+      const m = movimentacoes[idx];
+      let html = '';
+      if (m.tipo === 'add') {
+        html = `
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-hashtag"></i> Quantidade de Créditos</label>
+            <input type="number" id="editQtd" class="form-input" value="${m.quantidade}">
+          </div>
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-money-bill-wave"></i> Valor Total (R$)</label>
+            <input type="number" id="editValor" class="form-input" value="${m.custo}" step="0.01">
+          </div>`;
+      } else {
+        html = `
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-user-tag"></i> Tipo de Cliente</label>
+            <select id="editTipo" class="form-select">
+              <option value="novo" ${m.tipoCliente === 'novo' ? 'selected' : ''}>Cliente Novo</option>
+              <option value="renovacao" ${m.tipoCliente === 'renovacao' ? 'selected' : ''}>Renovação</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-dollar-sign"></i> Valor da Assinatura (R$)</label>
+            <input type="number" id="editValor" class="form-input" value="${m.valor || 0}" step="0.01">
+          </div>
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-coins"></i> Créditos descontados</label>
+            <input type="number" id="editQtdUse" class="form-input" value="${m.quantidade || 1}" min="0" step="1">
+          </div>
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-percent"></i> Taxa Bancária (R$)</label>
+            <input type="number" id="editTaxa" class="form-input" value="${m.taxa || 0}" min="0" step="0.01">
+            <p class="card-hint" style="margin: 4px 0 0;">Valor da taxa cobrada nesta transação. Edite se necessário.</p>
+          </div>`;
+      }
+      document.getElementById('formEditarMov').innerHTML = html;
+      document.getElementById('modalEditarMov').classList.add('active');
+    }
+    function fecharModalEditarMov() { document.getElementById('modalEditarMov').classList.remove('active'); movimentacaoEditando = null; }
+    function salvarEdicaoMov() {
+      if (movimentacaoEditando === null) return;
+      const m = movimentacoes[movimentacaoEditando];
+      if (m.tipo === 'add') {
+        const qtd = parseInt(document.getElementById('editQtd').value);
+        const valor = parseFloat(document.getElementById('editValor').value);
+        if (!qtd || !valor) { showToast('Preencha todos os campos.', true); return; }
+        m.quantidade = qtd; m.custo = valor;
+      } else {
+        const tipo = document.getElementById('editTipo').value;
+        const valor = parseFloat(document.getElementById('editValor').value);
+        const qtdUse = parseInt(document.getElementById('editQtdUse').value);
+        const taxa = parseFloat(document.getElementById('editTaxa').value);
+        if (!tipo || isNaN(valor)) { showToast('Preencha todos os campos.', true); return; }
+        m.tipoCliente = tipo; m.valor = valor;
+        if (Number.isFinite(qtdUse) && qtdUse >= 0) m.quantidade = qtdUse;
+        if (Number.isFinite(taxa) && taxa >= 0) m.taxa = taxa;
+      }
+      salvarMovimentacoes();
+      atualizarCreditos(); atualizarHistorico();
+      atualizarGraficoClientes(); atualizarStatsFinanceiras(); gerarTextoWhatsAppGestao();
+      fecharModalEditarMov();
+      showToast('Movimentação atualizada.');
+    }
+    function removerMovimentacao(idx) {
+      if (!confirmar('Remover esta movimentação?')) return;
+      movimentacoes.splice(idx, 1);
+      salvarMovimentacoes();
+      atualizarCreditos(); atualizarHistorico();
+      atualizarSelectMesGestao();
+      atualizarGraficoClientes(); atualizarStatsFinanceiras(); gerarTextoWhatsAppGestao();
+    }
+    window.editarMovimentacao = editarMovimentacao; window.removerMovimentacao = removerMovimentacao;
+    window.fecharModalEditarMov = fecharModalEditarMov; window.salvarEdicaoMov = salvarEdicaoMov;
+
+    /* Fluxo de 2 passos do card "Lucro/Custo Extra": primeiro escolhe o tipo
+       (Dias Extra ou Lucro/Custo), depois só então aparecem os campos daquele
+       tipo. Ao salvar (ou gerar a mensagem, no caso de Dias Extra), volta pro
+       passo 1 automaticamente. */
+    let lcEditandoIdx = null;
+    function selecionarTipoLucroCusto(tipo) {
+      document.getElementById('lcTipoChooser').style.display = 'none';
+      document.getElementById('lcFormLucroCusto').style.display = tipo === 'lucro_custo' ? '' : 'none';
+      document.getElementById('lcFormDiasExtra').style.display = tipo === 'dias_extra' ? '' : 'none';
+    }
+    window.selecionarTipoLucroCusto = selecionarTipoLucroCusto;
+    function voltarChooserLucroCusto() {
+      document.getElementById('lcTipoChooser').style.display = '';
+      document.getElementById('lcFormLucroCusto').style.display = 'none';
+      document.getElementById('lcFormDiasExtra').style.display = 'none';
+      // limpa o formulário de lucro/custo e sai do modo edição
+      lcEditandoIdx = null;
+      document.getElementById('lcFormLucroCustoTitulo').textContent = 'Lucro ou Custo';
+      document.getElementById('valorLucroCusto').value = '';
+      document.getElementById('infoLucroCusto').value = '';
+      const painelSel = document.getElementById('lc_painel');
+      if (painelSel) painelSel.value = '';
+    }
+    window.voltarChooserLucroCusto = voltarChooserLucroCusto;
+
+    function editarLucroCusto(idx) {
+      const lc = lucrosCustos[idx]; if (!lc) return;
+      lcEditandoIdx = idx;
+      document.getElementById('lcFormLucroCustoTitulo').textContent = 'Editando lançamento';
+      document.getElementById('valorLucroCusto').value = lc.valor;
+      document.getElementById('infoLucroCusto').value = lc.info;
+      const painelSel = document.getElementById('lc_painel');
+      if (painelSel) painelSel.value = lc.painelId || '';
+      selecionarTipoLucroCusto('lucro_custo');
+    }
+    window.editarLucroCusto = editarLucroCusto;
+
+    function salvarLucroCusto(fixo) {
+      const valor = parseFloat(document.getElementById('valorLucroCusto').value);
+      const info = document.getElementById('infoLucroCusto').value;
+      if (isNaN(valor) || !info) { showToast('Preencha valor e informação.', true); return; }
+      const painelSel = document.getElementById('lc_painel');
+      const painelId = painelSel ? painelSel.value : '';
+      if (lcEditandoIdx !== null && lucrosCustos[lcEditandoIdx]) {
+        const lc = lucrosCustos[lcEditandoIdx];
+        lc.valor = valor; lc.info = info; lc.fixo = fixo; lc.painelId = painelId || null;
+      } else {
+        lucrosCustos.push({ data: new Date().toISOString(), valor, info, fixo, painelId: painelId || null });
+      }
+      salvarLucrosCustos();
+      // Volta pro passo 1 (e limpa o formulário) antes de qualquer atualização de
+      // tela — assim, mesmo que algum gráfico/estatística falhe ao atualizar, o
+      // fluxo principal (salvar e voltar ao início) já aconteceu.
+      const editando = lcEditandoIdx !== null;
+      voltarChooserLucroCusto();
+      const painelNome = painelId ? (getPainelNome(painelId) || '') : '';
+      showToast(
+        (editando ? 'Lançamento atualizado.' : (fixo ? 'Lucro/Custo fixo adicionado (recorrente).' : 'Lucro/Custo adicionado.')) +
+        (painelNome ? ` Ajustado na reserva do painel ${painelNome}.` : '')
+      );
+      try { atualizarListaLucrosCustos(); } catch (e) {}
+      try { atualizarSelectMesGestao(); } catch (e) {}
+      try { atualizarStatsFinanceiras(); } catch (e) {}
+      try { gerarTextoWhatsAppGestao(); } catch (e) {}
+      try { atualizarCreditos(); } catch (e) {}
+      try { atualizarDashboardFinanceiro(); } catch (e) {}
+    }
+    window.salvarLucroCusto = salvarLucroCusto;
+    function atualizarListaLucrosCustos() {
+      const lista = document.getElementById('listaLucrosCustos');
+      const cnt = document.getElementById('countLucrosCustos');
+      if (cnt) cnt.textContent = lucrosCustos.length;
+      if (!lista) return;
+      if (lucrosCustos.length === 0) { lista.innerHTML = '<div class="empty-state" style="padding:24px;"><i class="fas fa-chart-pie"></i><p>Nenhum lucro ou custo personalizado</p></div>'; return; }
+      lista.innerHTML = lucrosCustos.map((lc, idx) => {
+        const cor = lc.valor >= 0 ? 'var(--primary)' : '#ff9b9b';
+        const tipo = lc.valor >= 0 ? 'Lucro' : 'Custo';
+        const fixoBadge = lc.fixo
+          ? `<span class="pill" style="background:rgba(255,228,92,.10); color:var(--warning); border-color:rgba(255,228,92,.35); font-size:11px;"><i class="fas fa-sync-alt" style="margin-right:4px;"></i>Fixo do mês</span>`
+          : '';
+        const painelBadge = lc.painelId
+          ? `<span class="pill" style="background:rgba(57,255,20,.08); color: var(--primary); border-color: rgba(57,255,20,.3); font-size:11px;"><i class="fas fa-layer-group" style="margin-right:4px;"></i>${escapeHtml(getPainelNome(lc.painelId) || 'Painel removido')}</span>`
+          : '';
+        const dataStr = lc.data ? formatDateTimeSaoPaulo(lc.data) : '';
+        let rateioTxt = '';
+        if (ehCustoRecorrente(lc)) {
+          const r = rateioDoCusto(lc, null);
+          rateioTxt = r.pendentes > 0
+            ? ` • Rateio do mês: ${fmtBRL(r.mes)} por cliente (${fmtBRL(r.restante)} ÷ ${r.pendentes} a renovar)`
+            : ` • Rateio do mês: nenhum cliente a renovar (restante ${fmtBRL(r.restante)})`;
+        }
+        return `
+          <div class="list-item" data-testid="lc-item-${idx}">
+            <div class="list-item-content">
+              <div class="list-item-icon" style="color:${cor};"><i class="fas fa-${lc.valor >= 0 ? 'arrow-up' : 'arrow-down'}"></i></div>
+              <div style="flex:1; min-width:0;">
+                <div class="list-item-text" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  ${escapeHtml(lc.info)} ${fixoBadge} ${painelBadge}
+                </div>
+                <div class="list-item-sub">${tipo} • Cadastrado em ${dataStr}${lc.fixo ? ' • Replicado mensalmente' : ''}${rateioTxt}</div>
+              </div>
+            </div>
+            <div class="list-item-badge" style="color:${cor}; background:${lc.valor >= 0 ? 'rgba(57,255,20,.08)' : 'rgba(255,92,92,.08)'}; border-color:${lc.valor >= 0 ? 'rgba(57,255,20,.25)' : 'rgba(255,92,92,.25)'};">R$ ${Math.abs(lc.valor).toFixed(2)}</div>
+            <button class="btn-info" onclick="editarLucroCusto(${idx})" data-testid="btn-editar-lc-${idx}"><i class="fas fa-pen"></i></button>
+            <button class="btn-danger" onclick="removerLucroCusto(${idx})" data-testid="btn-remover-lc-${idx}"><i class="fas fa-trash"></i></button>
+          </div>`;
+      }).join('');
+    }
+    function removerLucroCusto(idx) {
+      const lc = lucrosCustos[idx];
+      if (!lc) return;
+      lucrosCustos.splice(idx, 1);
+      salvarLucrosCustos();
+      atualizarListaLucrosCustos(); atualizarStatsFinanceiras(); gerarTextoWhatsAppGestao();
+      atualizarSelectMesGestao();
+      showToast(`"${lc.info}" removido.`);
+    }
+    window.removerLucroCusto = removerLucroCusto;
+
+    function atualizarListaPacotes() {
+      const lista = document.getElementById('listaPacotes');
+      const cnt = document.getElementById('countPacotes');
+      if (cnt) cnt.textContent = pacotes.length;
+      if (pacotes.length === 0) { lista.innerHTML = '<div class="empty-state"><i class="fas fa-box-open"></i><p>Nenhum pacote cadastrado</p></div>'; return; }
+      lista.innerHTML = pacotes.map(p => {
+        const painelCls = getPainelIdxClass(p.painelId);
+        const painelNome = getPainelNome(p.painelId);
+        return `
+        <div class="list-item" data-testid="pacote-item-${p.id}">
+          <div class="list-item-content">
+            <div class="list-item-icon"><i class="fas fa-box"></i></div>
+            <div>
+              <div class="list-item-text">${escapeHtml(rotuloPacote(p))} <span class="painel-badge ${painelCls}" data-testid="pacote-painel-badge-${p.id}"><i class="fas fa-layer-group" style="font-size:9px;"></i> ${escapeHtml(painelNome)}</span></div>
+              <div class="list-item-sub">${p.quantidade} créditos • Total: R$ ${(p.quantidade * p.preco).toFixed(2)}</div>
+            </div>
+          </div>
+          <div class="list-item-badge">R$ ${p.preco.toFixed(2)} /un</div>
+          <button class="btn-info" onclick="editarPacote(${p.id})" data-testid="btn-editar-pacote-${p.id}"><i class="fas fa-edit"></i></button>
+          <button class="btn-danger" onclick="removerPacote(${p.id})"><i class="fas fa-trash"></i></button>
+        </div>`;
+      }).join('');
+    }
+    function atualizarSelectPacotes() {
+      const select = document.getElementById('pacoteSelecionado');
+      select.innerHTML = '<option value="">Selecione um pacote</option>' +
+        pacotes.map(p => `<option value="${p.id}">${escapeHtml(rotuloPacote(p))} • ${p.quantidade} créditos - R$ ${p.preco.toFixed(2)} cada</option>`).join('');
+    }
+    let pacoteEditandoId = null;
+    function abrirModalPacote() {
+      pacoteEditandoId = null;
+      document.querySelector('#modalPacote .modal-title').textContent = 'Adicionar Pacote';
+      atualizarSelectsPaineis();
+      const selPainel = document.getElementById('pacotePainel');
+      if (selPainel) selPainel.value = paineis[0].id;
+      document.getElementById('modalPacote').classList.add('active');
+      document.getElementById('qtdCreditos').value = ''; document.getElementById('precoCredito').value = '';
+      document.getElementById('pacoteNome').value = '';
+    }
+    function editarPacote(id) {
+      const p = pacotes.find(x => x.id === id); if (!p) return;
+      pacoteEditandoId = id;
+      document.querySelector('#modalPacote .modal-title').textContent = 'Editar Pacote';
+      document.getElementById('pacoteNome').value = p.nome || '';
+      document.getElementById('qtdCreditos').value = p.quantidade;
+      document.getElementById('precoCredito').value = p.preco;
+      atualizarSelectsPaineis();
+      const selPainel = document.getElementById('pacotePainel');
+      if (selPainel) selPainel.value = p.painelId || paineis[0].id;
+      document.getElementById('modalPacote').classList.add('active');
+    }
+    function fecharModalPacote() { document.getElementById('modalPacote').classList.remove('active'); pacoteEditandoId = null; }
+    function salvarPacote() {
+      const quantidade = parseInt(document.getElementById('qtdCreditos').value);
+      const preco = parseFloat(document.getElementById('precoCredito').value);
+      const painelId = (document.getElementById('pacotePainel') || {}).value || paineis[0].id;
+      const nome = document.getElementById('pacoteNome').value.trim();
+      if (!quantidade || !preco) { showToast('Preencha todos os campos.', true); return; }
+      if (pacoteEditandoId) {
+        const idx = pacotes.findIndex(p => p.id === pacoteEditandoId);
+        if (idx >= 0) pacotes[idx] = { id: pacoteEditandoId, nome, quantidade, preco, painelId };
+      } else {
+        const novoId = pacotes.length > 0 ? Math.max(...pacotes.map(p => p.id)) + 1 : 1;
+        pacotes.push({ id: novoId, nome, quantidade, preco, painelId });
+      }
+      salvarPacotes();
+      atualizarListaPacotes(); atualizarSelectPacotes(); atualizarSelectPacotesAddCredito();
+      fecharModalPacote();
+      showToast(pacoteEditandoId ? 'Pacote atualizado.' : 'Pacote adicionado.');
+    }
+    function removerPacote(id) {
+      if (!confirmar('Remover este pacote?')) return;
+      pacotes = pacotes.filter(p => p.id !== id);
+      let planoMut = false;
+      planos.forEach(pl => { if (pl.pacoteId === id) { pl.pacoteId = null; planoMut = true; } });
+      if (planoMut) { salvarPlanos(); atualizarListaPlanos(); }
+      salvarPacotes(); atualizarListaPacotes(); atualizarSelectPacotes(); atualizarSelectPacotesAddCredito();
+    }
+    window.abrirModalPacote = abrirModalPacote; window.fecharModalPacote = fecharModalPacote;
+    window.salvarPacote = salvarPacote; window.removerPacote = removerPacote; window.editarPacote = editarPacote;
+
+    document.getElementById('headerPacotes').addEventListener('click', () => { document.getElementById('cardPacotes').classList.toggle('collapsed'); });
+    document.getElementById('headerPlanos').addEventListener('click', () => { document.getElementById('cardPlanos').classList.toggle('collapsed'); });
+    document.getElementById('headerGestaoCreditos').addEventListener('click', () => { document.getElementById('cardGestaoCreditos').classList.toggle('collapsed'); });
+    document.getElementById('headerHistorico').addEventListener('click', () => { document.getElementById('cardHistorico').classList.toggle('collapsed'); });
+    document.getElementById('headerLucrosCustos').addEventListener('click', () => { document.getElementById('cardLucrosCustos').classList.toggle('collapsed'); });
+    document.getElementById('headerHistoricoTaxas').addEventListener('click', () => { document.getElementById('cardHistoricoTaxas').classList.toggle('collapsed'); });
+
+    // Dashboard collapsible cards (vencimentos)
+    document.querySelectorAll('#dashboard .card-header.collapsible').forEach(header => {
+      header.addEventListener('click', () => { header.closest('.card').classList.toggle('collapsed'); });
+    });
+
+    (function wireLcRadio() {
+      const sim = document.getElementById('lc_fixo_sim');
+      const nao = document.getElementById('lc_fixo_nao');
+      if (!sim || !nao) return;
+      function update() {
+        const v = document.querySelector('input[name="lc_fixo"]:checked').value;
+        if (v === 'sim') { sim.classList.add('active'); nao.classList.remove('active'); }
+        else { nao.classList.add('active'); sim.classList.remove('active'); }
+      }
+      sim.addEventListener('click', () => { sim.querySelector('input').checked = true; update(); });
+      nao.addEventListener('click', () => { nao.querySelector('input').checked = true; update(); });
+    })();
+
+    (function wirePagRadio() {
+      const realizado = document.getElementById('pag_realizado');
+      const pendente = document.getElementById('pag_pendente');
+      if (!realizado || !pendente) return;
+      function update() {
+        const v = document.querySelector('input[name="pag_status"]:checked').value;
+        if (v === 'realizado') { realizado.classList.add('active'); pendente.classList.remove('active'); }
+        else { pendente.classList.add('active'); realizado.classList.remove('active'); }
+        if (typeof atualizarHintCodigoRenovacao === 'function') atualizarHintCodigoRenovacao();
+      }
+      realizado.addEventListener('click', () => { realizado.querySelector('input').checked = true; update(); });
+      pendente.addEventListener('click', () => { pendente.querySelector('input').checked = true; update(); });
+    })();
+
+    function adicionarAssinatura() {
+      const quantidade = parseInt(document.getElementById('qtdAssinatura').value);
+      const valor = parseFloat(document.getElementById('valorAssinatura').value);
+      if (!quantidade || !valor) { showToast('Preencha quantidade e valor.', true); return; }
+      assinaturas.push({ quantidade, valor }); atualizarListaAssinaturas();
+      document.getElementById('qtdAssinatura').value = ''; document.getElementById('valorAssinatura').value = '';
+    }
+    function atualizarListaAssinaturas() {
+      const lista = document.getElementById('listaAssinaturas');
+      if (assinaturas.length === 0) { lista.innerHTML = '<div class="empty-state" style="padding:24px;"><i class="fas fa-users"></i><p>Nenhuma assinatura adicionada</p></div>'; return; }
+      lista.innerHTML = assinaturas.map((a, idx) => `
+        <div class="assinatura-item">
+          <span class="cost-name"><i class="fas fa-users"></i>${a.quantidade} clientes</span>
+          <span class="cost-value">R$ ${a.valor.toFixed(2)} cada</span>
+          <button class="btn-danger" onclick="removerAssinatura(${idx})"><i class="fas fa-trash"></i></button>
+        </div>`).join('');
+    }
+    function removerAssinatura(i) { assinaturas.splice(i, 1); atualizarListaAssinaturas(); }
+    window.adicionarAssinatura = adicionarAssinatura; window.removerAssinatura = removerAssinatura;
+
+    function adicionarCusto() {
+      const valor = parseFloat(document.getElementById('valorCusto').value);
+      const descricao = document.getElementById('descricaoCusto').value;
+      if (!valor || !descricao) { showToast('Preencha valor e descrição.', true); return; }
+      custos.push({ valor, descricao }); atualizarListaCustos();
+      document.getElementById('valorCusto').value = ''; document.getElementById('descricaoCusto').value = '';
+    }
+    function atualizarListaCustos() {
+      const lista = document.getElementById('listaCustos');
+      if (custos.length === 0) { lista.innerHTML = '<div class="empty-state" style="padding:24px;"><i class="fas fa-wallet"></i><p>Nenhum custo adicionado</p></div>'; return; }
+      lista.innerHTML = custos.map((c, idx) => `
+        <div class="cost-item">
+          <span class="cost-value">R$ ${c.valor.toFixed(2)}</span>
+          <span class="cost-name"><i class="fas fa-tag"></i>${escapeHtml(c.descricao)}</span>
+          <button class="btn-danger" onclick="removerCusto(${idx})"><i class="fas fa-trash"></i></button>
+        </div>`).join('');
+    }
+    function removerCusto(i) { custos.splice(i, 1); atualizarListaCustos(); }
+    window.adicionarCusto = adicionarCusto; window.removerCusto = removerCusto;
+
+    function calcular() {
+      const pacoteId = parseInt(document.getElementById('pacoteSelecionado').value);
+      if (!pacoteId || assinaturas.length === 0) { showToast('Selecione um pacote e adicione assinaturas.', true); return; }
+      const pacote = pacotes.find(p => p.id === pacoteId);
+      const totalClientes = assinaturas.reduce((t, a) => t + a.quantidade, 0);
+      const faturamento = assinaturas.reduce((t, a) => t + (a.quantidade * a.valor), 0);
+      const custoCredito = pacote.preco * totalClientes;
+      const custoExtra = custos.reduce((t, c) => t + c.valor, 0);
+      const custoTotal = custoCredito + custoExtra;
+      const lucro = faturamento - custoTotal;
+      document.getElementById('resultado').innerHTML = `
+        <div class="result-box">
+          <div class="result-section">
+            <h3><i class="fas fa-box"></i> Pacote</h3>
+            <div class="result-row">
+              <div class="result-label">Pacote selecionado</div>
+              <div class="result-value">${escapeHtml(rotuloPacote(pacote))} • ${pacote.quantidade} créditos • R$ ${pacote.preco.toFixed(2)} cada</div>
+            </div>
+          </div>
+          <div class="result-section">
+            <h3><i class="fas fa-users"></i> Assinaturas</h3>
+            ${assinaturas.map(a => `
+              <div class="result-row">
+                <div class="result-label">${a.quantidade} × R$ ${a.valor.toFixed(2)}</div>
+                <div class="result-value">R$ ${(a.quantidade * a.valor).toFixed(2)}</div>
+              </div>`).join('')}
+            <div class="result-row large">
+              <div class="result-label">Total faturamento</div>
+              <div class="result-value">R$ ${faturamento.toFixed(2)}</div>
+            </div>
+          </div>
+          <div class="result-section">
+            <h3><i class="fas fa-file-invoice-dollar"></i> Custos</h3>
+            <div class="result-row">
+              <div class="result-label">Custo créditos (${totalClientes} clientes)</div>
+              <div class="result-value">R$ ${custoCredito.toFixed(2)}</div>
+            </div>
+            ${custos.map(c => `
+              <div class="result-row">
+                <div class="result-label">${escapeHtml(c.descricao)}</div>
+                <div class="result-value">R$ ${c.valor.toFixed(2)}</div>
+              </div>`).join('')}
+            <div class="result-row large">
+              <div class="result-label">Custo total</div>
+              <div class="result-value" style="color:#ff9b9b;">R$ ${custoTotal.toFixed(2)}</div>
+            </div>
+          </div>
+          <div class="result-section">
+            <h3><i class="fas fa-trophy"></i> Resultado</h3>
+            <div class="result-row large" style="font-size:20px;">
+              <div class="result-label">Lucro total</div>
+              <div class="result-value">R$ ${lucro.toFixed(2)}</div>
+            </div>
+            <div class="result-row">
+              <div class="result-label">Lucro por cliente</div>
+              <div class="result-value">R$ ${(lucro / totalClientes).toFixed(2)}</div>
+            </div>
+          </div>
+        </div>`;
+    }
+    window.calcular = calcular;
+
+    /* ---------- GESTÃO: filtro por mês ---------- */
+    function monthKey(dateLike) {
+      const parts = getZonedDateParts(dateLike);
+      if (!parts) return null;
+      return `${parts.year}-${String(parts.month).padStart(2, '0')}`;
+    }
+    function monthLabel(k) {
+      const [y, mo] = k.split('-');
+      return `${MONTH_NAMES_LONG[Number(mo) - 1]} de ${y}`;
+    }
+    function coletarMesesDisponiveis() {
+      const set = new Set();
+      movimentacoes.forEach(m => { const k = monthKey(m.data); if (k) set.add(k); });
+      lucrosCustos.forEach(lc => {
+        const k = monthKey(lc.data); if (!k) return;
+        set.add(k);
+        if (lc.fixo) {
+          const now = new Date();
+          const cy = now.getFullYear(), cm = now.getMonth() + 1;
+          const [sy, sm] = k.split('-').map(Number);
+          for (let y = sy, mo = sm; (y < cy) || (y === cy && mo <= cm); ) {
+            set.add(`${y}-${String(mo).padStart(2, '0')}`);
+            mo += 1; if (mo > 12) { mo = 1; y += 1; }
+          }
+        }
+      });
+      clients.forEach(c => {
+        const due = parseDate(c.dataRenovacao);
+        if (due) set.add(`${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}`);
+      });
+      const now = new Date();
+      set.add(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+      return Array.from(set).sort((a, b) => b.localeCompare(a));
+    }
+    function atualizarSelectMesGestao() {
+      const sel = document.getElementById('filtroMesGestao'); if (!sel) return;
+      const meses = coletarMesesDisponiveis();
+      const prev = state.filtroMes;
+      sel.innerHTML = '<option value="all">Todos os meses</option>' +
+        meses.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join('');
+      if (prev && (prev === 'all' || meses.includes(prev))) sel.value = prev;
+      else { sel.value = 'all'; state.filtroMes = 'all'; }
+    }
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'filtroMesGestao') {
+        state.filtroMes = e.target.value;
+        atualizarGraficoClientes(); atualizarStatsFinanceiras(); gerarTextoWhatsAppGestao();
+      }
+    });
+
+    function passaFiltroMes(dateLike) {
+      if (state.filtroMes === 'all') return true;
+      return monthKey(dateLike) === state.filtroMes;
+    }
+
+    /* Quantas vezes uma entrada de lucro/custo deve ser contabilizada
+       no filtro atual. Se for fixo, replica de cada mês desde a criação. */
+    function ocorrenciasLucroCusto(lc) {
+      if (!lc || !lc.fixo) return passaFiltroMes(lc ? lc.data : null) ? 1 : 0;
+      const startKey = monthKey(lc.data);
+      if (!startKey) return 0;
+      const now = new Date();
+      const currentKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      if (state.filtroMes === 'all') {
+        const [sy, sm] = startKey.split('-').map(Number);
+        const [cy, cm] = currentKey.split('-').map(Number);
+        const months = (cy - sy) * 12 + (cm - sm) + 1;
+        return Math.max(0, months);
+      }
+      // mês específico: aplica se o mês de cadastro <= mês filtrado
+      return startKey <= state.filtroMes ? 1 : 0;
+    }
+
+    /* Custo médio ponderado por painel: percorre TODAS as movimentações (independente
+       do filtro de mês) em ordem cronológica e mantém, para cada painel, o saldo de
+       créditos e o custo médio por crédito. A cada compra ('add') o custo médio é
+       recalculado; a cada uso ('use' — renovação, novo cliente, bônus de indicação
+       etc.) o custo do crédito CONSUMIDO NAQUELE MOMENTO é atribuído à própria
+       movimentação, usando o custo médio vigente naquele instante — e não o custo
+       do lote comprado no mês corrente. Isso garante que o "líquido" de um mês
+       reflita o custo real dos créditos usados naquele mês, mesmo que o lote tenha
+       sido comprado em outro período. */
+    /* Preço de referência do crédito de um painel, usado como estimativa quando ainda
+       não existe nenhuma compra ("add") registrada — ex: o pacote foi cadastrado com
+       preço, mas o usuário renovou clientes antes de clicar em "Adicionar Crédito"
+       pra dar entrada na compra. Sem isso, o custo médio ficaria em R$0 até a
+       primeira compra ser lançada, fazendo o sistema tratar 100% da venda como lucro. */
+    function precoReferenciaCreditoPainel(painelId) {
+      const doPainel = pacotes.filter(pk => pk.painelId === painelId && Number(pk.preco) > 0);
+      if (doPainel.length === 0) return 0;
+      return doPainel.reduce((s, pk) => s + Number(pk.preco), 0) / doPainel.length;
+    }
+
+    function precoReferenciaPacote(pacoteId) {
+      const pk = getPacoteById(pacoteId);
+      return (pk && Number(pk.preco) > 0) ? Number(pk.preco) : 0;
+    }
+
+    function calcularCustoCreditoCore() {
+      const porPainel = {};
+      const porPacote = {};   // custo médio ponderado por PACOTE (compras 'add' com pacoteId)
+      const atribuido = new Map();
+      const primeiroPainelId = paineis[0] && paineis[0].id;
+      const ordenadas = movimentacoes
+        .filter(m => m.tipo === 'add' || m.tipo === 'use')
+        .slice()
+        .sort((a, b) => new Date(a.data) - new Date(b.data));
+      ordenadas.forEach(m => {
+        const pid = (m.painelId && (paineis.some(p => p.id === m.painelId))) ? m.painelId : primeiroPainelId;
+        if (!pid) return;
+        if (!porPainel[pid]) porPainel[pid] = { saldo: 0, custoMedio: 0 };
+        const p = porPainel[pid];
+        if (m.tipo === 'add') {
+          const qtd = Number(m.quantidade) || 0;
+          const custoCompra = Number(m.custo) || 0;
+          const novoSaldo = p.saldo + qtd;
+          const custoAcumulado = (p.saldo * p.custoMedio) + custoCompra;
+          p.custoMedio = novoSaldo > 0 ? custoAcumulado / novoSaldo : 0;
+          p.saldo = novoSaldo;
+          if (m.pacoteId != null && getPacoteById(m.pacoteId)) {
+            const pk = porPacote[m.pacoteId] || (porPacote[m.pacoteId] = { saldo: 0, custoMedio: 0 });
+            const nSaldo = pk.saldo + qtd;
+            pk.custoMedio = nSaldo > 0 ? ((pk.saldo * pk.custoMedio) + custoCompra) / nSaldo : 0;
+            pk.saldo = nSaldo;
+          }
+        } else if (m.tipo === 'use') {
+          const qtd = Number(m.quantidade) || 0;
+          // Se ainda não há nenhuma compra registrada pra esse painel (custo médio
+          // zerado), usa o preço do pacote cadastrado como estimativa de custo.
+          // Se o plano define de qual pacote desconta, o custo vem do custo médio desse pacote
+          // (ou do preço cadastrado dele, se ainda não houve compra). Sem pacote no plano,
+          // mantém o custo médio do painel (comportamento antigo).
+          const pkId = resolverPacoteDeUso(m);
+          let custoUnitario;
+          if (pkId != null) {
+            const pk = porPacote[pkId] || (porPacote[pkId] = { saldo: 0, custoMedio: 0 });
+            custoUnitario = pk.custoMedio > 0 ? pk.custoMedio : precoReferenciaPacote(pkId);
+            pk.saldo -= qtd;
+          } else {
+            custoUnitario = p.custoMedio > 0 ? p.custoMedio : precoReferenciaCreditoPainel(pid);
+          }
+
+          atribuido.set(m, qtd * custoUnitario);
+          p.saldo -= qtd;
+        }
+      });
+      return { atribuido, porPainel, porPacote };
+    }
+    function computeCustoCreditoAtribuido() { return calcularCustoCreditoCore().atribuido; }
+
+    /* Custo unitário (custo médio ponderado) que o PRÓXIMO crédito usado de um painel
+       vai carregar — usado na prévia de custo/lucro da renovação. */
+    function custoUnitarioAtualPacote(pacoteId, painelId) {
+      if (pacoteId != null && getPacoteById(pacoteId)) {
+        const { porPacote } = calcularCustoCreditoCore();
+        const pk = porPacote[pacoteId];
+        return (pk && pk.custoMedio > 0) ? pk.custoMedio : precoReferenciaPacote(pacoteId);
+      }
+      return custoUnitarioAtualPainel(painelId);
+    }
+    function custoUnitarioAtualPainel(painelId) {
+      const { porPainel } = calcularCustoCreditoCore();
+      const p = porPainel[painelId];
+      return (p && p.custoMedio > 0) ? p.custoMedio : precoReferenciaCreditoPainel(painelId);
+    }
+
+    /* Rótulos amigáveis para cada tipo de movimentação de uso de crédito. */
+    const TIPO_CLIENTE_LABEL = {
+      renovacao: 'Renovações',
+      novo: 'Novos clientes',
+      indicacao_bonus: 'Bônus de indicação',
+      avulso: 'Avulso',
+      dias_extras: 'Dias extras'
+    };
+
+    /* Agrega receita, custo de crédito (já pelo custo médio ponderado) e taxas das
+       movimentações de uso que passam no filtro informado, e também separa tudo por
+       tipoCliente (renovação, novo, indicação/bônus, etc.) — isso é o que permite
+       enxergar que uma indicação/bônus (receita R$0, crédito consumido normalmente)
+       ou um cliente novo tem uma margem bem diferente de uma renovação normal. */
+    function computeResumoUsoCreditos(filterFn) {
+      const custoAtribuido = computeCustoCreditoAtribuido();
+      let custoCredito = 0, lucro = 0, taxas = 0;
+      const porTipo = {};
+      movimentacoes.forEach(m => {
+        if (m.tipo !== 'use' || !filterFn(m)) return;
+        const receita = Number(m.valor) || 0;
+        const taxa = Number(m.taxa) || 0;
+        const custoM = custoAtribuido.get(m) || 0;
+        lucro += receita; taxas += taxa; custoCredito += custoM;
+        const chave = m.tipoCliente || 'outros';
+        if (!porTipo[chave]) porTipo[chave] = { qtd: 0, receita: 0, custoCredito: 0, taxas: 0 };
+        const pt = porTipo[chave];
+        pt.qtd += 1; pt.receita += receita; pt.custoCredito += custoM; pt.taxas += taxa;
+      });
+      return { custoCredito, lucro, taxas, porTipo };
+    }
+
+    function computeTotaisFinanceiros() {
+      const { custoCredito, lucro: lucroUso, taxas, porTipo } = computeResumoUsoCreditos(m => passaFiltroMes(m.data));
+      let lucro = lucroUso, custo = custoCredito;
+      lucrosCustos.forEach(lc => {
+        const ocorr = ocorrenciasLucroCusto(lc);
+        if (ocorr === 0) return;
+        if (lc.valor >= 0) lucro += lc.valor * ocorr;
+        else custo += Math.abs(lc.valor) * ocorr;
+      });
+      return { custo, custoCredito, custoExtra: custo - custoCredito, lucro, taxas, liquido: lucro - custo - taxas, porTipo };
+    }
+
+    function atualizarStatsFinanceiras() {
+      const { custo, lucro, taxas, liquido } = computeTotaisFinanceiros();
+      const fmt = v => `R$ ${v.toFixed(2).replace('.', ',')}`;
+      const elL = document.getElementById('totalLucro');
+      const elC = document.getElementById('totalCusto');
+      const elT = document.getElementById('totalTaxas');
+      const elN = document.getElementById('totalLiquido');
+      if (elL) elL.textContent = fmt(lucro);
+      if (elC) elC.textContent = fmt(custo);
+      if (elT) elT.textContent = fmt(taxas);
+      if (elN) { elN.textContent = fmt(liquido); elN.style.color = liquido >= 0 ? 'var(--info)' : '#ff9b9b'; }
+      atualizarDetalheTaxas();
+      try { atualizarDashboardFinanceiro(); } catch (e) {}
+    }
+    window.atualizarStatsFinanceiras = atualizarStatsFinanceiras;
+
+    /* ---------- DASHBOARD: stats financeiras + gráfico ---------- */
+    let dashGraficoMes = null;
+
+    function getCurrentMonthKey() {
+      const parts = getZonedDateParts(new Date());
+      return parts ? `${parts.year}-${String(parts.month).padStart(2, '0')}` : monthKey(new Date());
+    }
+
+    function getDashboardSelectedMonthKey() {
+      return `${state.dashChartYear}-${state.dashChartMonth}`;
+    }
+
+    function coletarAnosDisponiveisDashboard() {
+      const years = new Set([getCurrentZonedYear()]);
+      movimentacoes.forEach(m => {
+        const parts = getZonedDateParts(m.data);
+        if (parts) years.add(parts.year);
+      });
+      return Array.from(years).sort((a, b) => b - a);
+    }
+
+    function atualizarRelogioBrasilia() {
+      const el = document.getElementById('brasiliaNow');
+      if (!el) return;
+      el.textContent = `Brasília • ${zonedClockFormatter.format(new Date())}`;
+    }
+
+    function atualizarFiltrosDashboardGrafico() {
+      const anoEl = document.getElementById('dashFiltroAno');
+      const mesEl = document.getElementById('dashFiltroMes');
+      if (!anoEl || !mesEl) return;
+      const anos = coletarAnosDisponiveisDashboard();
+      if (!anos.includes(state.dashChartYear)) state.dashChartYear = anos[0] || getCurrentZonedYear();
+      anoEl.innerHTML = anos.map(year => `<option value="${year}">${year}</option>`).join('');
+      anoEl.value = String(state.dashChartYear);
+
+      const prev = state.dashChartMonth;
+      mesEl.innerHTML = '<option value="all">Ano todo</option>' +
+        MONTH_NAMES_LONG.map((month, idx) => `<option value="${String(idx + 1).padStart(2, '0')}">${month}</option>`).join('');
+      mesEl.value = prev || String(getZonedDateParts(new Date())?.month || 1).padStart(2, '0');
+      state.dashChartMonth = mesEl.value;
+      atualizarRelogioBrasilia();
+    }
+
+    /* Forma de pagamento (do plano) vigente na movimentação; renovações novas já gravam o valor. */
+    function formaPagamentoDaMov(m) {
+      if (m.formaPagamento) return m.formaPagamento === 'pix_automatico' ? 'pix_automatico' : 'pix_manual';
+      const cli = clients.find(x => String(x.id) === String(m.clientId));
+      return getFormaPagamento(cli);
+    }
+    function ehMovRenovacao(m) { return m.tipo === 'use' && (m.tipoCliente === 'renovacao' || m.tipoCliente === 'dias_extras'); }
+
+    function getDashboardChartSeries() {
+      const isYearView = state.dashChartMonth === 'all';
+      const labels = [];
+      const dataNovos = [];
+      const dataRenov = [];
+      const dataTestes = [];
+      const dataPixAuto = [];
+      const year = Number(state.dashChartYear);
+
+      if (isYearView) {
+        const porMes = Array.from({ length: 12 }, () => ({ novos: 0, renovacoes: 0, testes: 0, pixAuto: 0 }));
+        movimentacoes.forEach(m => {
+          const parts = getZonedDateParts(m.data);
+          if (!parts || parts.year !== year) return;
+          const idx = parts.month - 1;
+          if (m.tipo === 'use' && m.tipoCliente === 'novo') porMes[idx].novos += 1;
+          else if (ehMovRenovacao(m)) { if (formaPagamentoDaMov(m) === 'pix_automatico') porMes[idx].pixAuto += 1; else porMes[idx].renovacoes += 1; }
+          else if (m.tipo === 'teste') porMes[idx].testes += (m.quantidade || 1);
+        });
+        // Pix automático: cada cliente conta no mês da sua data de renovação, como se já estivesse ativo (inclui meses futuros)
+        clients.forEach(c => {
+          if (getFormaPagamento(c) !== 'pix_automatico' || c.bloqueado) return;
+          const due = parseDate(c.dataRenovacao);
+          if (due && due.getFullYear() === year) porMes[due.getMonth()].pixAuto += 1;
+        });
+        MONTH_NAMES_SHORT.forEach((month, idx) => {
+          labels.push(month);
+          dataNovos.push(porMes[idx].novos);
+          dataRenov.push(porMes[idx].renovacoes);
+          dataTestes.push(porMes[idx].testes);
+          dataPixAuto.push(porMes[idx].pixAuto);
+        });
+        return {
+          isYearView,
+          labels,
+          dataNovos,
+          dataRenov,
+          dataTestes,
+          dataPixAuto,
+          tag: `Ano todo • ${year}`,
+          tickLabel: 'Meses'
+        };
+      }
+
+      const month = Number(state.dashChartMonth);
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const porDia = Array.from({ length: daysInMonth }, () => ({ novos: 0, renovacoes: 0, testes: 0, pixAuto: 0 }));
+      movimentacoes.forEach(m => {
+        const parts = getZonedDateParts(m.data);
+        if (!parts || parts.year !== year || parts.month !== month) return;
+        const idx = parts.day - 1;
+        if (m.tipo === 'use' && m.tipoCliente === 'novo') porDia[idx].novos += 1;
+        else if (ehMovRenovacao(m)) { if (formaPagamentoDaMov(m) === 'pix_automatico') porDia[idx].pixAuto += 1; else porDia[idx].renovacoes += 1; }
+        else if (m.tipo === 'teste') porDia[idx].testes += (m.quantidade || 1);
+      });
+      clients.forEach(c => {
+        if (getFormaPagamento(c) !== 'pix_automatico' || c.bloqueado) return;
+        const due = parseDate(c.dataRenovacao);
+        if (due && due.getFullYear() === year && due.getMonth() + 1 === month) porDia[due.getDate() - 1].pixAuto += 1;
+      });
+      for (let day = 1; day <= daysInMonth; day++) {
+        labels.push(String(day).padStart(2, '0'));
+        dataNovos.push(porDia[day - 1].novos);
+        dataRenov.push(porDia[day - 1].renovacoes);
+        dataTestes.push(porDia[day - 1].testes);
+        dataPixAuto.push(porDia[day - 1].pixAuto);
+      }
+      return {
+        isYearView,
+        labels,
+        dataNovos,
+        dataRenov,
+        dataTestes,
+        dataPixAuto,
+        tag: `${MONTH_NAMES_LONG[month - 1]} de ${year}`,
+        tickLabel: 'Dias do mês'
+      };
+    }
+
+    function computeTotaisMesAtual() {
+      const mk = getCurrentMonthKey();
+      const { custoCredito: custoCreditoBase, lucro: lucroUso, taxas, porTipo } = computeResumoUsoCreditos(m => monthKey(m.data) === mk);
+      let lucro = lucroUso, custo = custoCreditoBase;
+      let reservaAjustada = custoCreditoBase;
+      // Lucros/custos fixos do mês atual
+      lucrosCustos.forEach(lc => {
+        const startKey = monthKey(lc.data);
+        if (!startKey) return;
+        const aplicaNoMes = lc.fixo ? (startKey <= mk) : (startKey === mk);
+        if (!aplicaNoMes) return;
+        if (lc.valor >= 0) lucro += lc.valor;
+        else custo += Math.abs(lc.valor);
+        // Quando o lançamento está vinculado a um painel, ele sai do mesmo "bolso"
+        // da reserva de recarga daquele painel: um custo extra pago com a reserva
+        // reduz o que ainda sobra reservado; um lucro extra destinado ao painel
+        // reforça a reserva.
+        if (lc.painelId && paineis.some(p => p.id === lc.painelId)) {
+          reservaAjustada += Number(lc.valor || 0);
+        }
+      });
+      return { custo, custoCredito: reservaAjustada, custoCreditoBase, custoExtra: custo - custoCreditoBase, lucro, taxas, liquido: lucro - custo - taxas, porTipo };
+    }
+
+    /* LUCRO LÍQUIDO ACUMULADO — não zera na virada do mês. Soma tudo desde o início
+       (receita − custo dos créditos − taxas) e só diminui/aumenta com o que for lançado
+       em Lucro/Custo nas configurações (fixo conta 1x por mês desde a criação). */
     function computeLiquidoAcumulado() {
       const mkAtual = getCurrentMonthKey();
       const { custoCredito, lucro: lucroUso, taxas } = computeResumoUsoCreditos(() => true);
