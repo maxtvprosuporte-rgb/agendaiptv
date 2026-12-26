@@ -241,6 +241,20 @@ const DEFAULT_MESSAGE_TEMPLATES = Object.freeze({
     '',
     'Obrigado por participar e por indicar nossos serviços. 🙏'
   ].join('\n'),
+  pix_automatico: [
+    '👋 Olá *{{nome}}*!',
+    '',
+    'Seu plano está no *Pix automático* 💳',
+    '',
+    '✅ Basta manter *saldo disponível na conta* até o vencimento (*{{data_renovacao}}*). Assim que o sistema identificar o Pix, sua assinatura é *renovada automaticamente* e a data de renovação é atualizada.',
+    '',
+    '📦 *Plano*: {{plano}}',
+    '💰 *Valor*: {{valor}}',
+    '',
+    'ℹ️ Se não quiser mais usar o Pix automático, é só chamar o nosso suporte ou cancelar direto na sua instituição financeira.',
+    '',
+    '🙏🏻 *Obrigado pela preferência!*'
+  ].join('\n'),
   teste_vencido: [
     '🎉 Olá *{{nome}}*, Seu teste Venceu!',
     '',
@@ -268,7 +282,8 @@ const MESSAGE_TEMPLATE_META = Object.freeze({
   indicacao_teste: { label: 'Indicação registrada', variables: ['indicador_nome', 'amigo_nome', 'numero'] },
   indicacao_mes_gratis: { label: 'Indicação convertida', variables: ['indicador_nome', 'amigo_nome', 'numero', 'data_renovacao'] },
   indicacao_ganhador: { label: 'Ganhador do sorteio', variables: ['indicador_nome', 'amigo_nome', 'numero'] },
-  teste_vencido: { label: 'Teste vencido (não assinou)', variables: ['nome', 'link_renovacao'] }
+  teste_vencido: { label: 'Teste vencido (não assinou)', variables: ['nome', 'link_renovacao'] },
+  pix_automatico: { label: 'Lembrete Pix automático', variables: ['nome', 'status_vencimento', 'plano', 'valor', 'data_renovacao'] }
 });
 
 function mergeMessageTemplates(raw) {
@@ -358,6 +373,13 @@ function getMessageTemplateSamples() {
     renovacao_codigo: {
       nome: cli.nome || 'Cliente Exemplo',
       codigo_resgate: cli.codigoResgate || 'XYZ-789',
+      plano: cli.plano || 'Plano Premium',
+      valor: cli.valor ? `R$ ${cli.valor}` : 'R$ 30,00',
+      data_renovacao: formatDate(cli.dataRenovacao || toInputDate(addDays(todayLocalDate(), 30)))
+    },
+    pix_automatico: {
+      nome: cli.nome || 'Cliente Exemplo',
+      status_vencimento: 'Vence em 3 dias',
       plano: cli.plano || 'Plano Premium',
       valor: cli.valor ? `R$ ${cli.valor}` : 'R$ 30,00',
       data_renovacao: formatDate(cli.dataRenovacao || toInputDate(addDays(todayLocalDate(), 30)))
@@ -1191,6 +1213,24 @@ function buildMessage(client) {
   // pendente e reenviar o link de renovação.
   if (client.pagamentoPendente) {
     return buildPagamentoPendenteMessage(client);
+  }
+  // Cliente no Pix automático: lembrete de manter saldo — a renovação acontece sozinha quando o Pix é identificado.
+  if (getFormaPagamento(client) === 'pix_automatico') {
+    const diffPix = getDaysUntil(client);
+    let statusPix;
+    if (diffPix === null) statusPix = 'Próximo do vencimento';
+    else if (diffPix > 1) statusPix = `Vence em ${diffPix} dias`;
+    else if (diffPix === 1) statusPix = 'Vence em 1 dia';
+    else if (diffPix === 0) statusPix = 'Vence hoje';
+    else if (diffPix === -1) statusPix = 'Venceu há 1 dia';
+    else statusPix = `Venceu há ${Math.abs(diffPix)} dias`;
+    return renderMessageTemplate('pix_automatico', {
+      nome: client.nome || '',
+      status_vencimento: statusPix,
+      plano: client.plano || '',
+      valor: client.valor ? `R$ ${client.valor}` : '',
+      data_renovacao: formatDate(client.dataRenovacao)
+    });
   }
   // Cliente que usa Código de Resgate: mensagem específica avisando que o novo
   // código só é liberado após o pagamento da renovação.
@@ -3438,6 +3478,9 @@ function whatsAppTeste(id) {
         inicioWrap.style.display = ''; renovWrap.style.display = '';
         document.getElementById('ec_dataInicio').value = target.dataInicio || target.dataPagamento || '';
         document.getElementById('ec_dataRenovacao').value = target.dataRenovacao || '';
+        // guarda o que foi carregado: só grava data nova se VOCÊ alterar o campo (o resto do cadastro não mexe nas datas)
+        document.getElementById('ec_dataInicio').dataset.orig = document.getElementById('ec_dataInicio').value;
+        document.getElementById('ec_dataRenovacao').dataset.orig = document.getElementById('ec_dataRenovacao').value;
         document.getElementById('modalEditarClienteTitle').textContent = `Editar Cliente • ${target.nome || ''}`;
       } else {
         if (datasSection) datasSection.style.display = 'none';
@@ -3501,10 +3544,15 @@ function whatsAppTeste(id) {
         const idx = clients.findIndex(x => x.id === id);
         if (idx < 0) { showToast('Cliente não encontrado.', true); return; }
         const prev = clients[idx];
-        const dataInicio = document.getElementById('ec_dataInicio').value || prev.dataInicio || prev.dataPagamento || '';
-        const dataRenovacao = document.getElementById('ec_dataRenovacao').value || prev.dataRenovacao || '';
-        const renovacaoChanged = dataRenovacao !== (prev.dataRenovacao || '');
-        clients[idx] = { ...prev, ...base, dataInicio, dataPagamento: dataInicio || prev.dataPagamento || '', dataRenovacao, msgSentAt: renovacaoChanged ? null : prev.msgSentAt, updatedAt: new Date().toISOString() };
+        const elIni = document.getElementById('ec_dataInicio'), elRen = document.getElementById('ec_dataRenovacao');
+        const iniMudou = elIni.value !== (elIni.dataset.orig || '');
+        const renMudou = elRen.value !== (elRen.dataset.orig || '');
+        // Datas só mudam se o campo correspondente foi alterado de fato; senão ficam exatamente como estavam.
+        const datas = {};
+        if (iniMudou) { datas.dataInicio = elIni.value || prev.dataInicio || prev.dataPagamento || ''; datas.dataPagamento = datas.dataInicio || prev.dataPagamento || ''; }
+        if (renMudou) datas.dataRenovacao = elRen.value || prev.dataRenovacao || '';
+        const renovacaoChanged = renMudou && datas.dataRenovacao !== (prev.dataRenovacao || '');
+        clients[idx] = { ...prev, ...base, ...datas, msgSentAt: renovacaoChanged ? null : prev.msgSentAt, updatedAt: new Date().toISOString() };
         renderAll();
         atualizarSelectMesGestao(); atualizarGraficoClientes();
         atualizarStatsFinanceiras(); gerarTextoWhatsAppGestao();
@@ -4018,7 +4066,7 @@ function whatsAppTeste(id) {
       const sel2 = document.getElementById('nc_plano');
       if (sel2) sel2.addEventListener('change', () => aplicarPlanoSelecionado(sel2, 'nc_valor', 'nc_linkRenovacao', 'nc_dataInicio', 'nc_dataRenovacao', 'nc_creditos'));
       const sel3 = document.getElementById('ec_plano');
-      if (sel3) sel3.addEventListener('change', () => aplicarPlanoSelecionado(sel3, 'ec_valor', 'ec_linkRenovacao', 'ec_dataInicio', 'ec_dataRenovacao', 'ec_creditos'));
+      if (sel3) sel3.addEventListener('change', () => aplicarPlanoSelecionado(sel3, 'ec_valor', 'ec_linkRenovacao', null, null, 'ec_creditos'));
     })();
 
     /* ---------- APLICATIVOS (catálogo + instalação por plataforma) ---------- */
@@ -5827,6 +5875,38 @@ function aplicarDiasExtras() {
       return total;
     }
 
+    /* ===== SALDO EM BANCO (caixa) =====
+       Todo o dinheiro das renovações cai numa conta única e é dela que sai tudo:
+       taxa bancária, recargas dos painéis, custos adicionais (painel/serviço) e retiradas.
+       Saldo = entradas − taxas − recargas − custos/retiradas. (O Lucro Líquido continua pelo custo do crédito
+       consumido; o banco é regime de caixa: a recarga sai quando é paga.) */
+    function computeSaldoBanco() {
+      const mkAtual = getCurrentMonthKey();
+      const { lucro: entradas, taxas } = computeResumoUsoCreditos(() => true);
+      let lucrosExtras = 0, custosExtras = 0;
+      lucrosCustos.forEach(lc => {
+        const ocorr = ocorrenciasLucroCustoAcumuladas(lc, mkAtual);
+        if (!ocorr) return;
+        if (Number(lc.valor) >= 0) lucrosExtras += Number(lc.valor) * ocorr;
+        else custosExtras += Math.abs(Number(lc.valor)) * ocorr;
+      });
+      const recargas = movimentacoes.reduce((sum, m) => (m.tipo === 'add' ? sum + (Number(m.custo) || 0) : sum), 0);
+      return { entradas, lucrosExtras, taxas, recargas, custosExtras, saldo: entradas + lucrosExtras - taxas - recargas - custosExtras };
+    }
+    function atualizarSaldoBancoDashboard() {
+      const b = computeSaldoBanco();
+      const money = v => `R$ ${Math.abs(v).toFixed(2).replace('.', ',')}`;
+      const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      const el = document.getElementById('dashSaldoBanco');
+      if (el) { el.textContent = `${b.saldo < 0 ? '−' : ''}${money(b.saldo)}`; el.classList.toggle('neg', b.saldo < 0); }
+      set('bankEntradas', `+${money(b.entradas)}`);
+      set('bankLucros', `+${money(b.lucrosExtras)}`);
+      set('bankTaxas', `−${money(b.taxas)}`);
+      set('bankRecargas', `−${money(b.recargas)}`);
+      set('bankCustos', `−${money(b.custosExtras)}`);
+      const rowL = document.getElementById('bankRowLucros'); if (rowL) rowL.style.display = b.lucrosExtras > 0 ? '' : 'none';
+    }
+
     function atualizarDashboardFinanceiro() {
       // Cada box tem uma regra fixa:
       //  • Lucro Líquido: acumulado de TODOS os meses, já descontando custos/taxas e as retiradas lançadas em Custo/Lucro.
@@ -5836,6 +5916,7 @@ function aplicarDiasExtras() {
       const valorTotal = totMes.lucro - totMes.taxas;
       const taxas = totMes.taxas;
       const liquido = computeLiquidoAcumulado();
+      atualizarSaldoBancoDashboard();
       const reservaTotal = Object.values(computeReservaRecargaPorPainel()).reduce((s, v) => s + v, 0) + computeReservaCustosSemPainel();
       const fmt = v => `R$ ${v.toFixed(2).replace('.', ',')}`;
       const elL = document.getElementById('dashTotalLucro');
