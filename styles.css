@@ -787,19 +787,7 @@ button:focus-visible, .btn:focus-visible, a:focus-visible, [tabindex="0"]:focus-
   .venc-cell:nth-child(3) { grid-area: pag; align-items: flex-end; }
 }
 
-/* ===== Dashboard: Saldo em Banco (conta única) ===== */
-.bank-card { background: var(--surface, #fff); border: 1px solid var(--border-faint); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow-soft, 0 1px 3px rgba(15,15,17,.06)); }
-.bank-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.bank-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
-.bank-hint { font-size: 12.5px; color: var(--muted); margin-top: 4px; max-width: 520px; line-height: 1.4; }
-.bank-value { font-size: 30px; font-weight: 800; color: var(--primary); font-variant-numeric: tabular-nums; line-height: 1.1; }
-.bank-value.neg { color: #a02323; }
-.bank-rows { margin-top: 12px; border-top: 1px solid var(--border-faint); padding-top: 8px; display: grid; gap: 2px; }
-.bank-rows > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; font-size: 14px; color: var(--text-dim); }
-.bank-rows > div + div { border-top: 1px dashed var(--border-faint); }
-.bank-rows span { display: inline-flex; align-items: center; gap: 8px; }
-.bank-rows span i { font-size: 11px; opacity: .6; width: 12px; text-align: center; }
-.bank-rows b { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bank-rows b.pos { color: #1f7a3d; }
-.bank-rows b.neg { color: #a02323; }
-@media (max-width: 560px) { .bank-value { font-size: 26px; } .bank-rows > div { font-size: 13px; } }
+/* ===== Dashboard: boxes de saldo e escolha de boxes ===== */
+.box-off { display: none !important; }
+.credit-stat-value.pos { color: #1f7a3d; }
+.credit-stat-value.neg { color: #a02323; }

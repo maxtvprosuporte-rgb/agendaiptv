@@ -131,48 +131,79 @@
     <section id="dashboard" class="panel">
       <!-- INDICADORES GERAIS (financeiro + clientes, tudo junto) -->
       <div class="credit-stats" style="margin-bottom: 18px;">
-        <div class="credit-stat-card" title="Total de todos os meses (acumulado). Já desconta custos, taxas e as retiradas lançadas em Custo/Lucro, quando houver.">
+        <div class="credit-stat-card" data-box="liquido" title="Total de todos os meses (acumulado). Já desconta custos, taxas e as retiradas lançadas em Custo/Lucro, quando houver.">
           <div class="credit-stat-value" id="dashTotalLiquido" style="color: var(--info);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblLiquido">Lucro Líquido (Todos os meses)</div>
         </div>
-        <div class="credit-stat-card" title="Previsão só do mês atual: clientes que vencem neste mês, já sem a taxa do plano.">
+        <div class="credit-stat-card" data-box="estimado" title="Previsão só do mês atual: clientes que vencem neste mês, já sem a taxa do plano.">
           <div class="credit-stat-value" id="dashLucroEstimado" style="color: var(--warning);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblEstimado">Lucro Estimado (Mês)</div>
         </div>
-        <div class="credit-stat-card" title="Valor geral do mês atual inteiro (renovações e novos clientes), já sem as taxas.">
+        <div class="credit-stat-card" data-box="total" title="Valor geral do mês atual inteiro (renovações e novos clientes), já sem as taxas.">
           <div class="credit-stat-value" id="dashTotalLucro" style="color: var(--primary);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblTotal">Valor Total (Mês)</div>
         </div>
-        <div class="credit-stat-card" title="Acumulado: não zera na virada do mês. Só aparece quando o cliente renova ou ativa: soma o custo dos créditos usados mais os custos adicionais (painel e serviço) rateados nessas renovações. Recarregar o painel não altera este valor.">
+        <div class="credit-stat-card" data-box="reserva" title="Acumulado: não zera na virada do mês. Só aparece quando o cliente renova ou ativa: soma o custo dos créditos usados mais os custos adicionais (painel e serviço) rateados nessas renovações. Recarregar o painel não altera este valor.">
           <div class="credit-stat-value" id="dashReservaRecarga" style="color: #a02323;">R$ 0,00</div>
           <div class="credit-stat-label">Reserva Custos</div>
         </div>
       </div>
-      <!-- SALDO EM BANCO: conta única de onde saem taxa bancária, recargas dos painéis, custos adicionais e retiradas -->
-      <div class="bank-card" data-testid="bank-card" style="margin-bottom: 18px;">
-        <div class="bank-head">
-          <div>
-            <div class="bank-label"><i class="fas fa-building-columns"></i> Saldo em Banco</div>
-            <div class="bank-hint">Conta única: tudo que entra das renovações e tudo que sai dela — taxa bancária, recargas dos painéis, custos adicionais e retiradas.</div>
-          </div>
-          <div class="bank-value" id="dashSaldoBanco" data-testid="dash-saldo-banco">R$ 0,00</div>
+      <!-- BOXES DE SALDOS E CLIENTES (o usuário escolhe quais ver em Configuração) -->
+      <div class="credit-stats" id="dashSaldoBoxes">
+        <div class="credit-stat-card" data-box="saldoBanco">
+          <div class="credit-stat-value" id="dashSaldoBanco" data-testid="saldoBanco-valor">R$ 0,00</div>
+          <div class="credit-stat-label">Saldo em Banco</div>
         </div>
-        <div class="bank-rows">
-          <div><span><i class="fas fa-arrow-down"></i> Entradas (renovações, ativações e novos)</span><b class="pos" id="bankEntradas">+R$ 0,00</b></div>
-          <div id="bankRowLucros" style="display:none;"><span><i class="fas fa-arrow-down"></i> Lucros extras lançados</span><b class="pos" id="bankLucros">+R$ 0,00</b></div>
-          <div><span><i class="fas fa-arrow-up"></i> Taxas bancárias</span><b class="neg" id="bankTaxas">−R$ 0,00</b></div>
-          <div><span><i class="fas fa-arrow-up"></i> Recargas dos painéis</span><b class="neg" id="bankRecargas">−R$ 0,00</b></div>
-          <div><span><i class="fas fa-arrow-up"></i> Custos adicionais e retiradas</span><b class="neg" id="bankCustos">−R$ 0,00</b></div>
+        <div class="credit-stat-card" data-box="entradas">
+          <div class="credit-stat-value pos" id="bankEntradas" data-testid="entradas-valor">+R$ 0,00</div>
+          <div class="credit-stat-label">Entradas</div>
+        </div>
+        <div class="credit-stat-card" data-box="lucrosExtras">
+          <div class="credit-stat-value pos" id="bankLucros" data-testid="lucrosExtras-valor">+R$ 0,00</div>
+          <div class="credit-stat-label">Lucros extras</div>
+        </div>
+        <div class="credit-stat-card" data-box="taxas">
+          <div class="credit-stat-value neg" id="bankTaxas" data-testid="taxas-valor">−R$ 0,00</div>
+          <div class="credit-stat-label">Taxas bancárias</div>
+        </div>
+        <div class="credit-stat-card" data-box="recargas">
+          <div class="credit-stat-value neg" id="bankRecargas" data-testid="recargas-valor">−R$ 0,00</div>
+          <div class="credit-stat-label">Recargas dos painéis</div>
+        </div>
+        <div class="credit-stat-card" data-box="custos">
+          <div class="credit-stat-value neg" id="bankCustos" data-testid="custos-valor">−R$ 0,00</div>
+          <div class="credit-stat-label">Custos e retiradas</div>
+        </div>
+        <div class="credit-stat-card" data-box="creditos">
+          <div class="credit-stat-value" id="dashCreditosDisponiveis" data-testid="creditos-valor">0</div>
+          <div class="credit-stat-label">Créditos disponíveis</div>
+          <div class="pending-stat-detail" id="dashCreditosDisponiveisDetalhe"></div>
+        </div>
+        <div class="credit-stat-card" data-box="clientesAtivos">
+          <div class="credit-stat-value" id="dashClientesAtivos" data-testid="clientesAtivos-valor">0</div>
+          <div class="credit-stat-label">Clientes ativos</div>
+        </div>
+        <div class="credit-stat-card" data-box="clientesVencidos">
+          <div class="credit-stat-value" id="dashClientesVencidos" data-testid="clientesVencidos-valor">0</div>
+          <div class="credit-stat-label">Clientes vencidos</div>
+        </div>
+        <div class="credit-stat-card" data-box="vence7">
+          <div class="credit-stat-value" id="dashVence7Dias" data-testid="vence7-valor">0</div>
+          <div class="credit-stat-label">Vencem em até 7 dias</div>
+        </div>
+        <div class="credit-stat-card" data-box="testesMes">
+          <div class="credit-stat-value" id="dashTestesMes" data-testid="testesMes-valor">0</div>
+          <div class="credit-stat-label">Testes no mês</div>
         </div>
       </div>
       <!-- ALERTAS DE PAGAMENTOS PENDENTES (aparecem somente quando existem pendências) -->
       <div class="pending-dashboard-grid hidden" id="pendingDashboardBoxes" data-testid="pending-dashboard-boxes">
-        <div class="credit-stat-card pending-dashboard-card hidden" id="boxCreditosReservados" data-testid="box-creditos-reservados">
+        <div class="credit-stat-card pending-dashboard-card hidden" id="boxCreditosReservados" data-box="creditosReservados" data-testid="box-creditos-reservados">
           <div class="credit-stat-value pending-stat-value" id="dashCreditosReservadosValor">0</div>
           <div class="credit-stat-label">Créditos reservados</div>
           <div class="pending-stat-detail" id="dashCreditosReservadosDetalhe">reservados em pagamentos pendentes</div>
         </div>
-        <div class="credit-stat-card pending-dashboard-card hidden" id="boxPagamentosPendentes" data-testid="box-pagamentos-pendentes">
+        <div class="credit-stat-card pending-dashboard-card hidden" id="boxPagamentosPendentes" data-box="pagamentosPendentes" data-testid="box-pagamentos-pendentes">
           <div class="credit-stat-value pending-stat-value" id="dashPagamentosPendentesValor">R$ 0,00</div>
           <div class="credit-stat-label">Pagamentos pendentes</div>
           <div class="pending-stat-detail"><span id="dashPagamentosPendentesCount">0</span> aguardando confirmação</div>
@@ -180,7 +211,7 @@
         </div>
       </div>
       <!-- GRÁFICO DO DASHBOARD -->
-      <div class="card" style="margin-bottom: 18px;">
+      <div class="card" data-box="grafico" style="margin-bottom: 18px;">
         <div class="card-header">
           <div class="card-title"><i class="fas fa-chart-line"></i><h2>Movimentação</h2><span class="tag" id="dashChartMesTag">Mês atual</span></div>
           <div class="chart-toolbar">
@@ -201,7 +232,7 @@
         <div class="chart-container"><canvas id="dashGraficoMes"></canvas></div>
       </div>
       <!-- VENCIMENTOS DETALHADOS -->
-      <div class="card collapsed" style="margin-bottom:18px;">
+      <div data-box="listaVencidos" class="card collapsed" style="margin-bottom:18px;">
         <div class="card-header collapsible">
           <div class="card-title"><h2>Vencidos</h2></div>
           <div style="display:flex; align-items:center; gap:10px;">
@@ -215,7 +246,7 @@
           <div class="pagination-bar" id="paginationExpired"></div>
         </div>
       </div>
-      <div class="card collapsed" style="margin-bottom:18px;">
+      <div data-box="listaHoje" class="card collapsed" style="margin-bottom:18px;">
         <div class="card-header collapsible">
           <div class="card-title"><h2>Vencendo hoje</h2></div>
           <div style="display:flex; align-items:center; gap:10px;">
@@ -229,7 +260,7 @@
           <div class="pagination-bar" id="paginationToday"></div>
         </div>
       </div>
-      <div class="card collapsed" style="margin-bottom:18px;">
+      <div data-box="listaAmanha" class="card collapsed" style="margin-bottom:18px;">
         <div class="card-header collapsible">
           <div class="card-title"><h2>Vence amanhã</h2></div>
           <div style="display:flex; align-items:center; gap:10px;">
@@ -243,7 +274,7 @@
           <div class="pagination-bar" id="paginationTomorrow"></div>
         </div>
       </div>
-      <div class="card collapsed">
+      <div data-box="listaSemana" class="card collapsed">
         <div class="card-header collapsible">
           <div class="card-title"><h2>Vence em até 7 dias</h2></div>
           <div style="display:flex; align-items:center; gap:10px;">
@@ -257,7 +288,7 @@
           <div class="pagination-bar" id="paginationWeek"></div>
         </div>
       </div>
-      <div class="card collapsed" style="margin-top:18px;" id="cardPagamentosPendentesDashboard">
+      <div data-box="listaPendentes" class="card collapsed" style="margin-top:18px;" id="cardPagamentosPendentesDashboard">
         <div class="card-header collapsible">
           <div class="card-title"><h2>Pagamentos pendentes</h2></div>
           <div style="display:flex; align-items:center; gap:10px;">
@@ -621,6 +652,21 @@
         <div class="card-body" id="bodyHistoricoTaxas">
           <p class="card-hint">Taxas cobradas por banco/gateway a cada venda ou renovação, agrupadas por plano. Use o filtro de mês na aba Gestão para variar o período.</p>
           <div id="detalheTaxas" data-testid="detalhe-taxas"></div>
+        </div>
+      </div>
+      <div class="card collapsed" id="cardDashboardBoxes">
+        <div class="card-header collapsible" id="headerDashboardBoxes" data-testid="header-dashboard-boxes">
+          <div class="card-title"><i class="fas fa-table-cells-large"></i><h2>Boxes do Dashboard</h2></div>
+          <span class="chev"><i class="fas fa-chevron-down"></i></span>
+        </div>
+        <div class="card-body">
+          <p class="card-hint">Marque os boxes que você quer ver no Dashboard. A escolha é salva na sua conta.</p>
+          <div id="dashboardBoxesOptions" data-testid="dashboard-boxes-options"></div>
+          <div class="form-actions">
+            <button type="button" class="btn-secondary" onclick="marcarTodosBoxes(true)" data-testid="boxes-todos">Mostrar todos</button>
+            <button type="button" class="btn-secondary" onclick="marcarTodosBoxes(false)" data-testid="boxes-nenhum">Ocultar todos</button>
+            <button type="button" class="btn-secondary" onclick="restaurarBoxesPadrao()" data-testid="boxes-padrao">Restaurar padrão</button>
+          </div>
         </div>
       </div>
       <div class="card" id="cardConta">

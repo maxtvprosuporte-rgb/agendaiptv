@@ -652,6 +652,7 @@ function setupMessageEditor() {
         writeJsonCache('iptv_aplicativos', aplicativos);
         writeJsonCache('iptv_movimentacoes', movimentacoes);
         writeJsonCache('iptv_lucros_custos', lucrosCustos);
+        writeJsonCache('iptv_dashboard_boxes', dashboardBoxes);
       } catch (e) {}
     }
     function buildCloudPayload() {
@@ -665,7 +666,8 @@ function setupMessageEditor() {
         planos,
         aplicativos,
         movimentacoes,
-        lucrosCustos
+        lucrosCustos,
+        dashboardBoxes
       };
     }
     function serializeCloudPayload() {
@@ -735,6 +737,7 @@ function setupMessageEditor() {
       try { popularSelectIndicadores(); popularSelectTestes(); renderIndicacoes(); } catch (e) {}
       try { renderMessageEditor(); } catch (e) {}
       try { renderRoleta(); } catch (e) {}
+      try { renderOpcoesBoxes(); aplicarBoxesDashboard(); } catch (e) {}
     }
     function applyCloudPayload(payload) {
       const data = payload && typeof payload === 'object' ? payload : {};
@@ -748,6 +751,7 @@ function setupMessageEditor() {
       aplicativos = Array.isArray(data.aplicativos) ? data.aplicativos.map(normalizeAplicativo) : [];
       movimentacoes = Array.isArray(data.movimentacoes) ? data.movimentacoes.map(m => ({ ...m, painelId: m.painelId || paineis[0].id })) : [];
       lucrosCustos = Array.isArray(data.lucrosCustos) ? data.lucrosCustos : [];
+      dashboardBoxes = data.dashboardBoxes && typeof data.dashboardBoxes === 'object' ? data.dashboardBoxes : {};
       persistLocalSnapshot();
       lastCloudPayloadSerialized = serializeCloudPayload();
       refreshUiAfterCloudLoad();
@@ -3765,6 +3769,7 @@ function whatsAppTeste(id) {
     let movimentacoes = [];
     let lucrosCustos = [];
     let paineis = [];
+    let dashboardBoxes = readJsonCache('iptv_dashboard_boxes', {}) || {};
     let graficoClientes = null;
     let movimentacaoEditando = null;
 
@@ -5324,6 +5329,8 @@ function aplicarDiasExtras() {
     document.getElementById('headerLucrosCustos').addEventListener('click', () => { document.getElementById('cardLucrosCustos').classList.toggle('collapsed'); });
     document.getElementById('headerHistoricoTaxas').addEventListener('click', () => { document.getElementById('cardHistoricoTaxas').classList.toggle('collapsed'); });
 
+    document.getElementById('headerDashboardBoxes').addEventListener('click', () => { document.getElementById('cardDashboardBoxes').classList.toggle('collapsed'); });
+
     // Dashboard collapsible cards (vencimentos)
     document.querySelectorAll('#dashboard .card-header.collapsible').forEach(header => {
       header.addEventListener('click', () => { header.closest('.card').classList.toggle('collapsed'); });
@@ -5904,7 +5911,83 @@ function aplicarDiasExtras() {
       set('bankTaxas', `−${money(b.taxas)}`);
       set('bankRecargas', `−${money(b.recargas)}`);
       set('bankCustos', `−${money(b.custosExtras)}`);
-      const rowL = document.getElementById('bankRowLucros'); if (rowL) rowL.style.display = b.lucrosExtras > 0 ? '' : 'none';
+    }
+
+    /* ===== BOXES DO DASHBOARD: o usuário escolhe em Configuração quais quer ver ===== */
+    const BOXES_DASHBOARD = [
+      { grupo: 'Resumo financeiro', itens: [
+        ['liquido', 'Lucro Líquido (todos os meses)', true], ['estimado', 'Lucro Estimado (mês)', true],
+        ['total', 'Valor Total (mês)', true], ['reserva', 'Reserva Custos', true] ] },
+      { grupo: 'Saldos', itens: [
+        ['saldoBanco', 'Saldo em Banco', true], ['entradas', 'Entradas', true], ['lucrosExtras', 'Lucros extras', true],
+        ['taxas', 'Taxas bancárias', true], ['recargas', 'Recargas dos painéis', true], ['custos', 'Custos e retiradas', true],
+        ['creditos', 'Créditos disponíveis', true] ] },
+      { grupo: 'Clientes', itens: [
+        ['clientesAtivos', 'Clientes ativos', false], ['clientesVencidos', 'Clientes vencidos', false],
+        ['vence7', 'Vencem em até 7 dias', false], ['testesMes', 'Testes no mês', false] ] },
+      { grupo: 'Pendências (aparecem só quando houver)', itens: [
+        ['creditosReservados', 'Créditos reservados', true], ['pagamentosPendentes', 'Pagamentos pendentes', true] ] },
+      { grupo: 'Gráfico e listas', itens: [
+        ['grafico', 'Gráfico de movimentação', true], ['listaVencidos', 'Lista: Vencidos', true],
+        ['listaHoje', 'Lista: Vencendo hoje', true], ['listaAmanha', 'Lista: Vence amanhã', true],
+        ['listaSemana', 'Lista: Vence em até 7 dias', true], ['listaPendentes', 'Lista: Pagamentos pendentes', true] ] }
+    ];
+    function boxVisivel(id) {
+      if (typeof dashboardBoxes[id] === 'boolean') return dashboardBoxes[id];
+      const item = BOXES_DASHBOARD.flatMap(g => g.itens).find(i => i[0] === id);
+      return item ? item[2] : true;
+    }
+    function aplicarBoxesDashboard() {
+      document.querySelectorAll('#dashboard [data-box]').forEach(el => el.classList.toggle('box-off', !boxVisivel(el.dataset.box)));
+      // Esconde a grade inteira quando nenhum box dela está marcado (evita espaço vazio)
+      document.querySelectorAll('#dashboard .credit-stats, #pendingDashboardBoxes').forEach(grade => {
+        grade.classList.toggle('box-off', !grade.querySelector('[data-box]:not(.box-off)'));
+      });
+    }
+    function renderOpcoesBoxes() {
+      const wrap = document.getElementById('dashboardBoxesOptions');
+      if (!wrap) return;
+      wrap.innerHTML = BOXES_DASHBOARD.map(g => `
+        <div class="form-section">
+          <div class="form-section-title">${g.grupo}</div>
+          <div class="ap-check-group">${g.itens.map(([id, nome]) => `
+            <label class="ap-check-option"><input type="checkbox" data-box-opcao="${id}" ${boxVisivel(id) ? 'checked' : ''}> ${nome}</label>`).join('')}
+          </div>
+        </div>`).join('');
+      wrap.querySelectorAll('[data-box-opcao]').forEach(chk => chk.addEventListener('change', () => {
+        dashboardBoxes[chk.dataset.boxOpcao] = chk.checked;
+        salvarBoxesDashboard();
+      }));
+    }
+    function salvarBoxesDashboard() {
+      writeJsonCache('iptv_dashboard_boxes', dashboardBoxes);
+      queueCloudSave('dashboardBoxes');
+      aplicarBoxesDashboard();
+    }
+    // Grava true/false em todos os ids (o Firestore usa merge, então apagar a chave não bastaria)
+    function definirBoxes(valorDe) {
+      BOXES_DASHBOARD.forEach(g => g.itens.forEach(item => { dashboardBoxes[item[0]] = valorDe(item); }));
+      salvarBoxesDashboard();
+      renderOpcoesBoxes();
+    }
+    function marcarTodosBoxes(visivel) { definirBoxes(() => visivel); }
+    function restaurarBoxesPadrao() { definirBoxes(item => item[2]); }
+    window.marcarTodosBoxes = marcarTodosBoxes;
+    window.restaurarBoxesPadrao = restaurarBoxesPadrao;
+
+    function atualizarCreditosDisponiveisDashboard() {
+      const saldo = {};
+      paineis.forEach(p => { saldo[p.id] = 0; });
+      movimentacoes.forEach(m => {
+        if (!paineis.length) return;
+        const pid = m.painelId in saldo ? m.painelId : paineis[0].id;
+        if (m.tipo === 'add') saldo[pid] += Number(m.quantidade) || 0;
+        else if (m.tipo === 'use' || m.tipo === 'reserve') saldo[pid] -= Number(m.quantidade) || 0;
+      });
+      const el = document.getElementById('dashCreditosDisponiveis');
+      const det = document.getElementById('dashCreditosDisponiveisDetalhe');
+      if (el) el.textContent = formatCreditos(Object.values(saldo).reduce((s, v) => s + v, 0));
+      if (det) det.textContent = paineis.map(p => `${p.nome}: ${formatCreditos(saldo[p.id])}`).join(' • ');
     }
 
     function atualizarDashboardFinanceiro() {
@@ -5917,6 +6000,7 @@ function aplicarDiasExtras() {
       const taxas = totMes.taxas;
       const liquido = computeLiquidoAcumulado();
       atualizarSaldoBancoDashboard();
+      atualizarCreditosDisponiveisDashboard();
       const reservaTotal = Object.values(computeReservaRecargaPorPainel()).reduce((s, v) => s + v, 0) + computeReservaCustosSemPainel();
       const fmt = v => `R$ ${v.toFixed(2).replace('.', ',')}`;
       const elL = document.getElementById('dashTotalLucro');
@@ -7041,7 +7125,7 @@ function renderIndicacoes() {
       /* Ordem dos cards na aba Configuração:
          1-Gestão de Crédito, 2-Gestão Financeira, 3-Pacote de Crédito,
          4-Planos Disponíveis, 5-Lucro e Custo personalizado, 6-Indicação,
-         7-Histórico de movimentação, 8-Histórico de taxa bancária, 9-Calculadora,
+         7-Histórico de movimentação, 8-Histórico de taxa bancária, 9-Calculadora, Boxes do Dashboard,
          10-Conta (sempre por último) */
       const ordemCards = [
         'cardGestaoCreditos',
@@ -7053,6 +7137,7 @@ function renderIndicacoes() {
         'cardHistorico',
         'cardHistoricoTaxas',
         'cardCalculadora',
+        'cardDashboardBoxes',
         'cardConta'
       ];
       ordemCards.forEach(id => {
@@ -7124,4 +7209,6 @@ function renderIndicacoes() {
     renderMessageEditor();
     wireRoletaEvents();
     migrarParaConfig();
+    renderOpcoesBoxes();
+    aplicarBoxesDashboard();
     setupFirebaseAuth();
