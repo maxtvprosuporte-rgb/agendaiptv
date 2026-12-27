@@ -1480,7 +1480,7 @@ function copyMessage(id) {
       }
       const novaDataStr = toInputDate(addDays(baseDate, diasPeriodo));   // vencimento = dias escolhidos (corridos)
       const pacoteId = (planoRef && planoRef.pacoteId && getPacoteById(planoRef.pacoteId)) ? planoRef.pacoteId : null;
-      const custoCreditosEst = creditosUsar * custoUnitarioAtualPacote(pacoteId, painelId);
+      const custoCreditosEst = custoPrevistoCreditos(pacoteId, painelId, creditosUsar);
       const custoAdicionalItens = montarItensRateio(painelId, selfId, unidades);
       const custoAdicional = r2(custoAdicionalItens.reduce((sum, it) => sum + it.valor, 0));
       const custoEst = custoCreditosEst + custoAdicional;            // custo do crédito + rateio de custos recorrentes
@@ -5564,7 +5564,31 @@ function aplicarDiasExtras() {
       return (pk && Number(pk.preco) > 0) ? Number(pk.preco) : 0;
     }
 
+    /* Consome `qtd` créditos para um plano ligado a um PACOTE. Ordem: (1) estoque do pacote, ao custo médio dele;
+       (2) créditos comprados AVULSOS no painel (sem pacote), ao custo médio deles; (3) sem estoque em nenhum:
+       mantém a regra antiga (custo médio/preço cadastrado do pacote). Altera pk/av. */
+    function consumirCreditosPacote(pk, av, pacoteId, qtd) {
+      const unidadePacote = pk.custoMedio > 0 ? pk.custoMedio : precoReferenciaPacote(pacoteId);
+      let restante = qtd, custo = 0;
+      const doPacote = Math.min(restante, Math.max(0, pk.saldo));
+      custo += doPacote * unidadePacote; pk.saldo -= doPacote; restante -= doPacote;
+      const doAvulso = Math.min(restante, Math.max(0, av.saldo));
+      custo += doAvulso * av.custoMedio; av.saldo -= doAvulso; restante -= doAvulso;
+      if (restante > 0) { custo += restante * unidadePacote; pk.saldo -= restante; }
+      return { custo, doPacote, doAvulso };
+    }
+    /* Custo previsto de `qtd` créditos agora (prévia de renovação/ativação), respeitando a mesma ordem do consumo real. */
+    function custoPrevistoCreditos(pacoteId, painelId, qtd) {
+      if (!(pacoteId != null && getPacoteById(pacoteId))) return qtd * custoUnitarioAtualPainel(painelId);
+      const core = calcularCustoCreditoCore();
+      const pid = (painelId && paineis.some(p => p.id === painelId)) ? painelId : (paineis[0] && paineis[0].id);
+      const pk = { ...(core.porPacote[pacoteId] || { saldo: 0, custoMedio: 0 }) };
+      const av = { ...((core.avulsoPorPainel && core.avulsoPorPainel[pid]) || { saldo: 0, custoMedio: 0 }) };
+      return consumirCreditosPacote(pk, av, pacoteId, qtd).custo;
+    }
+
     function calcularCustoCreditoCore() {
+      const avulsoPorPainel = {};   // créditos comprados SEM pacote (avulsos): saldo e custo médio por painel
       const porPainel = {};
       const porPacote = {};   // custo médio ponderado por PACOTE (compras 'add' com pacoteId)
       const atribuido = new Map();
@@ -5590,6 +5614,12 @@ function aplicarDiasExtras() {
             const nSaldo = pk.saldo + qtd;
             pk.custoMedio = nSaldo > 0 ? ((pk.saldo * pk.custoMedio) + custoCompra) / nSaldo : 0;
             pk.saldo = nSaldo;
+          } else {
+            // compra avulsa (sem pacote): vira estoque próprio, com o custo que você realmente pagou
+            const av = avulsoPorPainel[pid] || (avulsoPorPainel[pid] = { saldo: 0, custoMedio: 0 });
+            const aSaldo = Math.max(0, av.saldo) + qtd;
+            av.custoMedio = aSaldo > 0 ? ((Math.max(0, av.saldo) * av.custoMedio) + custoCompra) / aSaldo : 0;
+            av.saldo = aSaldo;
           }
         } else if (m.tipo === 'use') {
           const qtd = Number(m.quantidade) || 0;
@@ -5599,20 +5629,18 @@ function aplicarDiasExtras() {
           // (ou do preço cadastrado dele, se ainda não houve compra). Sem pacote no plano,
           // mantém o custo médio do painel (comportamento antigo).
           const pkId = resolverPacoteDeUso(m);
-          let custoUnitario;
           if (pkId != null) {
             const pk = porPacote[pkId] || (porPacote[pkId] = { saldo: 0, custoMedio: 0 });
-            custoUnitario = pk.custoMedio > 0 ? pk.custoMedio : precoReferenciaPacote(pkId);
-            pk.saldo -= qtd;
+            const av = avulsoPorPainel[pid] || (avulsoPorPainel[pid] = { saldo: 0, custoMedio: 0 });
+            atribuido.set(m, consumirCreditosPacote(pk, av, pkId, qtd).custo);
           } else {
-            custoUnitario = p.custoMedio > 0 ? p.custoMedio : precoReferenciaCreditoPainel(pid);
+            const custoUnitario = p.custoMedio > 0 ? p.custoMedio : precoReferenciaCreditoPainel(pid);
+            atribuido.set(m, qtd * custoUnitario);
           }
-
-          atribuido.set(m, qtd * custoUnitario);
           p.saldo -= qtd;
         }
       });
-      return { atribuido, porPainel, porPacote };
+      return { atribuido, porPainel, porPacote, avulsoPorPainel };
     }
     function computeCustoCreditoAtribuido() { return calcularCustoCreditoCore().atribuido; }
 
@@ -5878,7 +5906,7 @@ function aplicarDiasExtras() {
         const plano = encontrarPlanoPorNome(c.plano);
         const taxa = calcularTaxaPlano(plano, valor);
         const creditos = Number(c.creditos) || (plano ? Number(plano.creditos) || 0 : 0);
-        const custoCredito = plano ? creditos * custoUnitarioAtualPacote(plano.pacoteId, plano.painelId) : 0;
+        const custoCredito = plano ? custoPrevistoCreditos(plano.pacoteId, plano.painelId, creditos) : 0;
         projetado += valor - taxa - custoCredito;
       });
       return computeTotaisMesAtual().liquido + projetado;
