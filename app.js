@@ -6023,14 +6023,17 @@ function aplicarDiasExtras() {
     }
     // destino: -1 sobe uma posição, 1 desce uma, 'topo' leva para o começo
     function moverBox(seq, id, destino) {
-      const ids = ordemSequencia(seq);
+      // A lista mostra só os ativos; os ocultos mantêm o lugar deles na ordem salva
+      const todos = ordemSequencia(seq);
+      const ids = todos.filter(boxVisivel);
       const de = ids.indexOf(id);
       if (de < 0) return;
       const para = destino === 'topo' ? 0 : de + destino;
       if (para < 0 || para >= ids.length || para === de) return;
       ids.splice(de, 1);
       ids.splice(para, 0, id);
-      salvarOrdemSequencia(seq, ids);
+      let proximo = 0;
+      salvarOrdemSequencia(seq, todos.map(b => boxVisivel(b) ? ids[proximo++] : b));
       // Mantém o foco no botão usado (a lista é redesenhada)
       const botao = document.querySelector(`[data-mover-box="${id}"][data-destino="${destino}"]`);
       if (botao && !botao.disabled) botao.focus({ preventScroll: true });
@@ -6046,21 +6049,21 @@ function aplicarDiasExtras() {
       if (!wrap) return;
       wrap.innerHTML = SEQUENCIAS_BOXES.map(([seq, titulo]) => {
         const nomes = Object.fromEntries(itensSequencia(seq).map(i => [i[0], i[1]]));
-        const ids = ordemSequencia(seq);
+        const ids = ordemSequencia(seq).filter(boxVisivel);
         const botao = (id, destino, icone, rotulo, desligado) =>
           `<button type="button" class="btn-secondary" data-seq="${seq}" data-mover-box="${id}" data-destino="${destino}" title="${rotulo}" aria-label="${rotulo}: ${nomes[id]}" ${desligado ? 'disabled' : ''}><i class="fas ${icone}"></i></button>`;
         return `
         <div class="form-section">
           <div class="form-section-title">${titulo}</div>
           <ol class="box-ordem-lista" data-testid="box-ordem-${seq}">${ids.map((id, n) => `
-            <li class="box-ordem-item${boxVisivel(id) ? '' : ' oculto'}">
+            <li class="box-ordem-item">
               <span class="box-ordem-num">${n + 1}</span>
-              <span class="box-ordem-nome">${nomes[id]}${boxVisivel(id) ? '' : ' <small>(oculto)</small>'}</span>
+              <span class="box-ordem-nome">${nomes[id]}</span>
               ${botao(id, 'topo', 'fa-angles-up', 'Levar para o começo', n === 0)}
               ${botao(id, -1, 'fa-arrow-up', 'Subir', n === 0)}
               ${botao(id, 1, 'fa-arrow-down', 'Descer', n === ids.length - 1)}
             </li>`).join('')}
-          </ol>
+          </ol>${ids.length ? '' : '<p class="card-hint">Nenhum box ativo neste grupo.</p>'}
         </div>`;
       }).join('');
       wrap.querySelectorAll('[data-mover-box]').forEach(btn => btn.addEventListener('click', () => {
