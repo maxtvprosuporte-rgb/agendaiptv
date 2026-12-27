@@ -4708,7 +4708,8 @@ function aplicarDiasExtras() {
         if (m.tipo !== 'use' || !Array.isArray(m.custoAdicionalItens)) return;
         m.custoAdicionalItens.forEach(it => {
           const lc = lucrosCustos.find(l => lcKey(l) === it.key);
-          if (lc && lc.painelId && paineis.some(p => p.id === lc.painelId)) return;   // já contado por painel
+          if (!lc) return;                                                              // custo apagado: a cota deixa de ser reservada
+          if (lc.painelId && paineis.some(p => p.id === lc.painelId)) return;           // já contado por painel
           total += Number(it.valor) || 0;
         });
       });
