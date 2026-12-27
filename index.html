@@ -131,15 +131,15 @@
     <section id="dashboard" class="panel">
       <!-- INDICADORES GERAIS (financeiro + clientes, tudo junto) -->
       <div class="credit-stats" style="margin-bottom: 18px;">
-        <div class="credit-stat-card" data-box="liquido" title="Total de todos os meses (acumulado). Já desconta custos, taxas e as retiradas lançadas em Custo/Lucro, quando houver.">
+        <div class="credit-stat-card" data-box="liquido" title="Lucro líquido do mês atual: entradas + lucros extras − custo dos créditos − custos e retiradas − taxas bancárias.">
           <div class="credit-stat-value" id="dashTotalLiquido" style="color: var(--info);">R$ 0,00</div>
-          <div class="credit-stat-label" id="dashLblLiquido">Lucro Líquido (Todos os meses)</div>
+          <div class="credit-stat-label" id="dashLblLiquido">Lucro Líquido (Mês)</div>
         </div>
-        <div class="credit-stat-card" data-box="estimado" title="Previsão só do mês atual: clientes que vencem neste mês, já sem a taxa do plano.">
+        <div class="credit-stat-card" data-box="estimado" title="Previsão do mês atual: o líquido que já aconteceu + os clientes que ainda vão renovar (já sem taxa bancária e custo do crédito). Custos e serviços do mês já estão descontados.">
           <div class="credit-stat-value" id="dashLucroEstimado" style="color: var(--warning);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblEstimado">Lucro Estimado (Mês)</div>
         </div>
-        <div class="credit-stat-card" data-box="total" title="Valor geral do mês atual inteiro (renovações e novos clientes), já sem as taxas.">
+        <div class="credit-stat-card" data-box="total" title="Tudo que entrou no mês atual (renovações, ativações e novos clientes), sem descontar nada.">
           <div class="credit-stat-value" id="dashTotalLucro" style="color: var(--primary);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblTotal">Valor Total (Mês)</div>
         </div>
@@ -150,15 +150,11 @@
       </div>
       <!-- BOXES DE SALDOS E CLIENTES (o usuário escolhe quais ver em Configuração) -->
       <div class="credit-stats" id="dashSaldoBoxes">
-        <div class="credit-stat-card" data-box="saldoBanco">
+        <div class="credit-stat-card" data-box="saldoBanco" title="Igual ao lucro líquido do mês: é o que sobra na conta depois de taxas, custo dos créditos, custos e retiradas. As recargas dos painéis saem deste valor.">
           <div class="credit-stat-value" id="dashSaldoBanco" data-testid="saldoBanco-valor">R$ 0,00</div>
           <div class="credit-stat-label">Saldo em Banco</div>
         </div>
-        <div class="credit-stat-card" data-box="entradas">
-          <div class="credit-stat-value pos" id="bankEntradas" data-testid="entradas-valor">+R$ 0,00</div>
-          <div class="credit-stat-label">Entradas</div>
-        </div>
-        <div class="credit-stat-card" data-box="lucrosExtras">
+        <div class="credit-stat-card" data-box="lucrosExtras" title="Lucros extras lançados em Lucro/Custo no mês atual. Entram junto no saldo do banco.">
           <div class="credit-stat-value pos" id="bankLucros" data-testid="lucrosExtras-valor">+R$ 0,00</div>
           <div class="credit-stat-label">Lucros extras</div>
         </div>

@@ -5863,23 +5863,24 @@ function aplicarDiasExtras() {
     }
 
     function computeLucroEstimadoMes() {
-      // Previsão: soma o valor do plano apenas dos clientes cujo vencimento
-      // (dataRenovacao) cai dentro do mês atual — ou seja, quem realmente
-      // deve gerar receita de renovação este mês. Não tem relação com a
-      // quantidade de créditos disponível no painel.
-      // Já sai líquido de taxa bancária: desconta a taxa cadastrada no plano
-      // de cada cliente (mesma regra usada quando a renovação é confirmada de
-      // verdade), sem precisar de um box separado para mostrar a taxa.
-      const mk = getCurrentMonthKey();
-      let total = 0;
+      // Lucro estimado do MÊS ATUAL = o líquido que já aconteceu no mês (já com custos, serviços e taxas descontados)
+      // + o que ainda deve entrar dos clientes que vão renovar até o fim do mês, líquido de taxa bancária
+      // e do custo do crédito de cada renovação.
+      const mk = getCurrentMonthKey(), hoje = todayLocalDate();
+      let projetado = 0;
       clients.forEach(c => {
-        if (monthKey(c.dataRenovacao) !== mk) return;
+        if (c.bloqueado || monthKey(c.dataRenovacao) !== mk) return;
+        const due = parseDate(c.dataRenovacao);
+        const aindaVem = c.pagamentoPendente || (due && diffInDays(due, hoje) >= 0);
+        if (!aindaVem) return;                                   // venceu e não renovou: não conta na previsão
         const valor = parseValor(c.valor);
         const plano = encontrarPlanoPorNome(c.plano);
         const taxa = calcularTaxaPlano(plano, valor);
-        total += (valor - taxa);
+        const creditos = Number(c.creditos) || (plano ? Number(plano.creditos) || 0 : 0);
+        const custoCredito = plano ? creditos * custoUnitarioAtualPacote(plano.pacoteId, plano.painelId) : 0;
+        projetado += valor - taxa - custoCredito;
       });
-      return total;
+      return computeTotaisMesAtual().liquido + projetado;
     }
 
     /* ===== SALDO EM BANCO (caixa) =====
@@ -5888,17 +5889,24 @@ function aplicarDiasExtras() {
        Saldo = entradas − taxas − recargas − custos/retiradas. (O Lucro Líquido continua pelo custo do crédito
        consumido; o banco é regime de caixa: a recarga sai quando é paga.) */
     function computeSaldoBanco() {
+      const mk = getCurrentMonthKey();
+      // Saldo em Banco = lucro líquido do mês atual (entradas + lucros extras − custo dos créditos − custos/retiradas − taxas).
+      const mes = computeTotaisMesAtual();
+      let lucrosExtrasMes = 0;
+      lucrosCustos.forEach(lc => {
+        const ini = monthKey(lc.data); if (!ini || !(Number(lc.valor) >= 0)) return;
+        if (lc.fixo ? ini <= mk : ini === mk) lucrosExtrasMes += Number(lc.valor);
+      });
+      // Taxas bancárias, recargas dos painéis e custos/retiradas seguem como antes (acumulado).
+      const { taxas } = computeResumoUsoCreditos(() => true);
       const mkAtual = getCurrentMonthKey();
-      const { lucro: entradas, taxas } = computeResumoUsoCreditos(() => true);
-      let lucrosExtras = 0, custosExtras = 0;
+      let custosExtras = 0;
       lucrosCustos.forEach(lc => {
         const ocorr = ocorrenciasLucroCustoAcumuladas(lc, mkAtual);
-        if (!ocorr) return;
-        if (Number(lc.valor) >= 0) lucrosExtras += Number(lc.valor) * ocorr;
-        else custosExtras += Math.abs(Number(lc.valor)) * ocorr;
+        if (ocorr && Number(lc.valor) < 0) custosExtras += Math.abs(Number(lc.valor)) * ocorr;
       });
       const recargas = movimentacoes.reduce((sum, m) => (m.tipo === 'add' ? sum + (Number(m.custo) || 0) : sum), 0);
-      return { entradas, lucrosExtras, taxas, recargas, custosExtras, saldo: entradas + lucrosExtras - taxas - recargas - custosExtras };
+      return { lucrosExtras: lucrosExtrasMes, taxas, recargas, custosExtras, saldo: mes.liquido };
     }
     function atualizarSaldoBancoDashboard() {
       const b = computeSaldoBanco();
@@ -5906,7 +5914,6 @@ function aplicarDiasExtras() {
       const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
       const el = document.getElementById('dashSaldoBanco');
       if (el) { el.textContent = `${b.saldo < 0 ? '−' : ''}${money(b.saldo)}`; el.classList.toggle('neg', b.saldo < 0); }
-      set('bankEntradas', `+${money(b.entradas)}`);
       set('bankLucros', `+${money(b.lucrosExtras)}`);
       set('bankTaxas', `−${money(b.taxas)}`);
       set('bankRecargas', `−${money(b.recargas)}`);
@@ -5916,10 +5923,10 @@ function aplicarDiasExtras() {
     /* ===== BOXES DO DASHBOARD: o usuário escolhe em Configuração quais quer ver ===== */
     const BOXES_DASHBOARD = [
       { grupo: 'Resumo financeiro', itens: [
-        ['liquido', 'Lucro Líquido (todos os meses)', true], ['estimado', 'Lucro Estimado (mês)', true],
-        ['total', 'Valor Total (mês)', true], ['reserva', 'Reserva Custos', true] ] },
+        ['liquido', 'Lucro Líquido (mês)', true], ['estimado', 'Lucro Estimado (mês)', true],
+        ['total', 'Valor Total / Entradas (mês)', true], ['reserva', 'Reserva Custos', true] ] },
       { grupo: 'Saldos', itens: [
-        ['saldoBanco', 'Saldo em Banco', true], ['entradas', 'Entradas', true], ['lucrosExtras', 'Lucros extras', true],
+        ['saldoBanco', 'Saldo em Banco', true], ['lucrosExtras', 'Lucros extras', true],
         ['taxas', 'Taxas bancárias', true], ['recargas', 'Recargas dos painéis', true], ['custos', 'Custos e retiradas', true],
         ['creditos', 'Créditos disponíveis', true] ] },
       { grupo: 'Clientes', itens: [
@@ -5991,14 +5998,16 @@ function aplicarDiasExtras() {
     }
 
     function atualizarDashboardFinanceiro() {
-      // Cada box tem uma regra fixa:
-      //  • Lucro Líquido: acumulado de TODOS os meses, já descontando custos/taxas e as retiradas lançadas em Custo/Lucro.
-      //  • Lucro Estimado: só o mês atual.  • Valor Total: o mês atual inteiro.
-      //  • Reserva Custos: créditos vendidos + custos adicionais (acumulado).
+      // Regras dos boxes (tudo do MÊS ATUAL, exceto Reserva Custos):
+      //  • Lucro Líquido = Saldo em Banco: entradas + lucros extras − custo dos créditos − custos/retiradas − taxas.
+      //  • Valor Total = Entradas: tudo que entrou no mês, sem descontar nada.
+      //  • Lucro Estimado: líquido do mês + clientes que ainda vão renovar (sem taxa e custo do crédito).
+      //  • Reserva Custos: acumulada — cresce conforme os clientes renovam.
       const totMes = computeTotaisMesAtual();
-      const valorTotal = totMes.lucro - totMes.taxas;
+      const { lucro: entradasMes } = computeResumoUsoCreditos(m => monthKey(m.data) === getCurrentMonthKey());
+      const valorTotal = entradasMes;
       const taxas = totMes.taxas;
-      const liquido = computeLiquidoAcumulado();
+      const liquido = totMes.liquido;
       atualizarSaldoBancoDashboard();
       atualizarCreditosDisponiveisDashboard();
       const reservaTotal = Object.values(computeReservaRecargaPorPainel()).reduce((s, v) => s + v, 0) + computeReservaCustosSemPainel();
@@ -6008,8 +6017,7 @@ function aplicarDiasExtras() {
       const elN = document.getElementById('dashTotalLiquido');
       const elE = document.getElementById('dashLucroEstimado');
       const elR = document.getElementById('dashReservaRecarga');
-      // "Valor Total" já sai líquido de taxa bancária (receita das renovações/novos
-      // clientes do mês, menos as taxas cobradas nessas transações).
+      // "Valor Total" = entradas brutas do mês (renovações, ativações e novos), sem descontar nada.
       if (elL) elL.textContent = fmt(valorTotal);
       if (elT) elT.textContent = fmt(taxas);
       if (elN) { elN.textContent = fmt(liquido); elN.style.color = liquido >= 0 ? 'var(--info)' : '#ff9b9b'; }
