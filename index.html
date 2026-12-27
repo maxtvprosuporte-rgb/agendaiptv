@@ -663,6 +663,12 @@
             <button type="button" class="btn-secondary" onclick="marcarTodosBoxes(false)" data-testid="boxes-nenhum">Ocultar todos</button>
             <button type="button" class="btn-secondary" onclick="restaurarBoxesPadrao()" data-testid="boxes-padrao">Restaurar padrão</button>
           </div>
+          <h3 class="box-ordem-titulo"><i class="fas fa-arrow-down-up-across-line"></i> Ordem dos boxes</h3>
+          <p class="card-hint">Use as setas para definir a sequência em que os boxes aparecem no Dashboard. A ordem é salva na sua conta.</p>
+          <div id="dashboardBoxesOrdem" data-testid="dashboard-boxes-ordem"></div>
+          <div class="form-actions">
+            <button type="button" class="btn-secondary" onclick="restaurarOrdemBoxes()" data-testid="boxes-ordem-padrao"><i class="fas fa-rotate-left"></i> Restaurar ordem original</button>
+          </div>
         </div>
       </div>
       <div class="card" id="cardConta">
