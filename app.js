@@ -737,7 +737,7 @@ function setupMessageEditor() {
       try { popularSelectIndicadores(); popularSelectTestes(); renderIndicacoes(); } catch (e) {}
       try { renderMessageEditor(); } catch (e) {}
       try { renderRoleta(); } catch (e) {}
-      try { renderOpcoesBoxes(); aplicarBoxesDashboard(); } catch (e) {}
+      try { aplicarTema(); renderOpcoesBoxes(); aplicarBoxesDashboard(); } catch (e) {}
     }
     function applyCloudPayload(payload) {
       const data = payload && typeof payload === 'object' ? payload : {};
@@ -6097,9 +6097,35 @@ function aplicarDiasExtras() {
       }));
       renderOrdemBoxes();
     }
+    /* ===== TEMA (claro / preto) ===== */
+    function temaPreto() { return dashboardBoxes.tema === 'preto'; }
+    function aplicarTema() {
+      const mudou = document.documentElement.classList.contains('tema-preto') !== temaPreto();
+      document.documentElement.classList.toggle('tema-preto', temaPreto());
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = temaPreto() ? '#000000' : '#07080b';
+      document.querySelectorAll('[data-tema]').forEach(btn => {
+        const ativo = btn.dataset.tema === (temaPreto() ? 'preto' : 'claro');
+        btn.classList.toggle('active', ativo);
+        btn.setAttribute('aria-pressed', ativo);
+      });
+      // O gráfico guarda as cores de quando foi criado: recria ao trocar de tema
+      if (dashGraficoMes && (mudou || dashGraficoMes.temaPreto !== temaPreto())) {
+        dashGraficoMes.destroy();
+        dashGraficoMes = null;
+        atualizarGraficoMesAtual();
+      }
+    }
+    function escolherTema(tema) {
+      dashboardBoxes.tema = tema === 'preto' ? 'preto' : 'claro';
+      salvarBoxesDashboard();
+    }
+    window.escolherTema = escolherTema;
+
     function salvarBoxesDashboard() {
       writeJsonCache('iptv_dashboard_boxes', dashboardBoxes);
       queueCloudSave('dashboardBoxes');
+      aplicarTema();
       aplicarBoxesDashboard();
     }
     // Grava true/false em todos os ids (o Firestore usa merge, então apagar a chave não bastaria)
@@ -6210,9 +6236,10 @@ function aplicarDiasExtras() {
         return;
       }
       const ctx = canvas.getContext('2d');
+      const escuro = temaPreto();
       const gradNovos = ctx.createLinearGradient(0, 0, 0, 300);
-      gradNovos.addColorStop(0, 'rgba(24,24,26,.16)');
-      gradNovos.addColorStop(1, 'rgba(24,24,26,0)');
+      gradNovos.addColorStop(0, escuro ? 'rgba(242,243,245,.10)' : 'rgba(24,24,26,.16)');
+      gradNovos.addColorStop(1, escuro ? 'rgba(242,243,245,0)' : 'rgba(24,24,26,0)');
       const gradRenov = ctx.createLinearGradient(0, 0, 0, 300);
       gradRenov.addColorStop(0, 'rgba(78,90,114,.18)');
       gradRenov.addColorStop(1, 'rgba(78,90,114,0)');
@@ -6228,10 +6255,10 @@ function aplicarDiasExtras() {
         data: {
           labels,
           datasets: [
-            { label: 'Novos', data: dataNovos, backgroundColor: gradNovos, borderColor: '#18181a', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#18181a', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
-            { label: 'Renovações (Pix manual)', data: dataRenov, backgroundColor: gradRenov, borderColor: '#4e5a72', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#4e5a72', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
-            { label: 'Testes', data: dataTestes, backgroundColor: gradTestes, borderColor: '#a5690f', borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#a5690f', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
-            { label: 'Pix automático (na data de renovação)', data: dataPixAuto, backgroundColor: gradPix, borderColor: '#8b5cf6', borderWidth: 2.5, borderDash: [6, 4], tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#8b5cf6', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 }
+            { label: 'Novos', data: dataNovos, backgroundColor: gradNovos, borderColor: (escuro ? '#f2f3f5' : '#18181a'), borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: (escuro ? '#f2f3f5' : '#18181a'), pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
+            { label: 'Renovações (Pix manual)', data: dataRenov, backgroundColor: gradRenov, borderColor: (escuro ? '#8ab4f8' : '#4e5a72'), borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: (escuro ? '#8ab4f8' : '#4e5a72'), pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
+            { label: 'Testes', data: dataTestes, backgroundColor: gradTestes, borderColor: (escuro ? '#e8b04a' : '#a5690f'), borderWidth: 2.5, tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: (escuro ? '#e8b04a' : '#a5690f'), pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 },
+            { label: 'Pix automático (na data de renovação)', data: dataPixAuto, backgroundColor: gradPix, borderColor: (escuro ? '#a78bfa' : '#8b5cf6'), borderWidth: 2.5, borderDash: [6, 4], tension: .35, fill: true, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: (escuro ? '#a78bfa' : '#8b5cf6'), pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2, pointHitRadius: 12 }
           ]
         },
         options: {
@@ -6241,11 +6268,11 @@ function aplicarDiasExtras() {
           plugins: {
             legend: {
               position: 'top', align: 'end',
-              labels: { color: '#4a4d53', font: { size: 12, weight: '600', family: "'Inter Tight', system-ui, sans-serif" }, padding: 16, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8 }
+              labels: { color: escuro ? '#c3c6cc' : '#4a4d53', font: { size: 12, weight: '600', family: "'Inter Tight', system-ui, sans-serif" }, padding: 16, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8 }
             },
             tooltip: {
-              backgroundColor: '#ffffff', titleColor: '#17181b', bodyColor: '#4a4d53',
-              borderColor: 'rgba(15,15,17,.10)', borderWidth: 1, padding: 12, cornerRadius: 10,
+              backgroundColor: escuro ? '#000000' : '#ffffff', titleColor: escuro ? '#ffffff' : '#17181b', bodyColor: escuro ? '#c3c6cc' : '#4a4d53',
+              borderColor: escuro ? '#3a3c41' : 'rgba(15,15,17,.10)', borderWidth: 1, padding: 12, cornerRadius: 10,
               titleFont: { size: 12, weight: '700' }, bodyFont: { size: 12, weight: '500' },
               boxPadding: 6, usePointStyle: true,
               titleMarginBottom: 6
@@ -6255,7 +6282,7 @@ function aplicarDiasExtras() {
             y: {
               beginAtZero: true,
               border: { display: false },
-              grid: { color: 'rgba(15,15,17,.06)', drawTicks: false },
+              grid: { color: escuro ? '#1c1d20' : 'rgba(15,15,17,.06)', drawTicks: false },
               ticks: { color: '#9a9da3', precision: 0, padding: 8, font: { size: 11 } }
             },
             x: {
@@ -6267,6 +6294,7 @@ function aplicarDiasExtras() {
           }
         }
       });
+      dashGraficoMes.temaPreto = escuro;
     }
     window.atualizarDashboardFinanceiro = atualizarDashboardFinanceiro;
 
@@ -7277,6 +7305,7 @@ function renderIndicacoes() {
         'cardHistoricoTaxas',
         'cardCalculadora',
         'cardDashboardBoxes',
+        'cardTema',
         'cardConta'
       ];
       ordemCards.forEach(id => {
@@ -7350,4 +7379,5 @@ function renderIndicacoes() {
     migrarParaConfig();
     renderOpcoesBoxes();
     aplicarBoxesDashboard();
+    aplicarTema();
     setupFirebaseAuth();

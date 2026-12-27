@@ -799,3 +799,79 @@ button:focus-visible, .btn:focus-visible, a:focus-visible, [tabindex="0"]:focus-
 .box-ordem-num { min-width: 20px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 .box-ordem-nome { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; }
 .box-ordem-item button { width: 38px; min-height: 38px; padding: 0; flex: 0 0 auto; }
+
+/* ===== TEMA PRETO (ligado em Configuração > Aparência) ===== */
+
+html.tema-preto {
+  color-scheme: dark;
+  --bg:#000; --bg-2:#000; --card:#000; --card-2:#000; --card-hi:#111214;
+  --text:#f2f3f5; --text-dim:#c3c6cc; --muted:#8b9098;
+  --primary:#f2f3f5; --primary-2:#fff; --primary-soft:#c3c6cc;
+  --danger:#ff6b6b; --warning:#e8b04a; --info:#8ab4f8;
+  --border:#232427; --border-strong:#3a3c41; --border-faint:#1c1d20;
+  --shadow-sm:none; --shadow:none; --shadow-xl:0 24px 64px rgba(0,0,0,.9);
+  --glow-sm:none; --glow-md:none;
+  --glass-bg:#000; --glass-bg-soft:#000; --glass-bg-strong:#000; --glass-border:#232427; --glass-edge:0 0 0 0 transparent; --glass-shadow:none;
+}
+html.tema-preto, html.tema-preto body { background:#000; }
+html.tema-preto body::before { background:#000; }
+html.tema-preto ::selection, html.tema-preto::selection { background:#f2f3f5; color:#000; }
+html.tema-preto ::-webkit-scrollbar-track, html.tema-preto::-webkit-scrollbar-track { background:#000; }
+html.tema-preto ::-webkit-scrollbar-thumb, html.tema-preto::-webkit-scrollbar-thumb { background:#2c2d31; border-color:#000; }
+html.tema-preto .topbar, html.tema-preto .card, html.tema-preto .table-card, html.tema-preto .form-card, html.tema-preto .list-box, html.tema-preto .month-filter-bar, html.tema-preto .ficha-box, html.tema-preto .modal-content, html.tema-preto .credit-stat-card, html.tema-preto .painel-box, html.tema-preto .painel-body, html.tema-preto .painel-stat, html.tema-preto .ficha-sub, html.tema-preto .ficha-sub .ficha-historico-item, html.tema-preto .ficha-historico-item, html.tema-preto .ficha-historico-icon, html.tema-preto .renew-confirm-item, html.tema-preto .message-editor-pane, html.tema-preto .message-preview-pane, html.tema-preto .renew-msg-box, html.tema-preto .template-preview, html.tema-preto .empty-state, html.tema-preto .client-row, html.tema-preto .list-item, html.tema-preto .list-item-icon, html.tema-preto .chart-container, html.tema-preto .chart-clock, html.tema-preto .auth-user-line, html.tema-preto .conta-info-row, html.tema-preto .roleta-result, html.tema-preto .roleta-result .row .box, html.tema-preto .ind-stat, html.tema-preto .result-box, html.tema-preto .cost-item, html.tema-preto .assinatura-item, html.tema-preto .lc-tipo-btn, html.tema-preto .box-ordem-item, html.tema-preto .ap-plataforma-row, html.tema-preto .auth-note { background:#000; border-color:var(--border); box-shadow:none; }
+html.tema-preto .title h1, html.tema-preto .title h1 span { color:#fff; }
+html.tema-preto .brand-mark { background:#000; border-color:var(--border-strong); box-shadow:none; }
+html.tema-preto .sidebar, html.tema-preto .sidebar-overlay.active + .sidebar { background:#000; border-color:var(--border); box-shadow:none; }
+html.tema-preto .sidebar-overlay { background:rgba(0,0,0,.8); }
+html.tema-preto .sidebar .tab { color:#9a9fa7; }
+html.tema-preto .sidebar .tab:hover { background:#111214; color:#fff; }
+html.tema-preto .sidebar .tab .tab-icon { color:#6f747c; }
+html.tema-preto .radio-option.active, html.tema-preto .subtab.active, html.tema-preto .tab.active, html.tema-preto .sidebar .tab.active { background:#f2f3f5; border-color:#f2f3f5; color:#000; }
+html.tema-preto .sidebar .tab.active .tab-icon { color:#000; }
+html.tema-preto .sidebar-title { color:#fff; }
+html.tema-preto .sidebar-header { border-color:var(--border); }
+html.tema-preto .sidebar-close, html.tema-preto .menu-toggle, html.tema-preto .modal-close { background:#000; border-color:var(--border-strong); color:#fff; }
+html.tema-preto .sidebar-close:hover { background:#111214; }
+:where(html.tema-preto) button, :where(html.tema-preto) .btn { background:#000; border-color:var(--border-strong); color:var(--text); }
+html.tema-preto .btn-primary, html.tema-preto .btn-success { background:#f2f3f5; border-color:#f2f3f5; color:#000; }
+html.tema-preto .btn-primary:hover, html.tema-preto .btn-success:hover { background:#fff; border-color:#fff; }
+html.tema-preto .btn-secondary, html.tema-preto .btn-info, html.tema-preto .painel-brand-btn, html.tema-preto .painel-color-wrap { background:#000; border-color:var(--border-strong); color:var(--text); }
+html.tema-preto .btn-secondary:hover, html.tema-preto .btn-info:hover { background:#111214; border-color:#5a5d63; }
+html.tema-preto .btn-danger, html.tema-preto .btn-whatsapp-unsent { background:#000; color:var(--danger); border-color:#5c2326; }
+html.tema-preto .btn-danger:hover, html.tema-preto .btn-whatsapp-unsent:hover { background:#160708; border-color:var(--danger); }
+html.tema-preto .btn-warning, html.tema-preto .btn-pending { background:#000; color:var(--warning); border-color:#57431c; }
+html.tema-preto .btn-warning:hover, html.tema-preto .btn-pending:hover { background:#140f04; border-color:var(--warning); }
+html.tema-preto .btn-whatsapp, html.tema-preto .btn-whatsapp-sent { background:#000; border-color:#1f6b43; color:#4ade80; }
+html.tema-preto .btn-whatsapp:hover, html.tema-preto .btn-whatsapp-sent:hover { background:#06150d; border-color:#4ade80; }
+html.tema-preto button:focus-visible, html.tema-preto .btn:focus-visible, html.tema-preto a:focus-visible { outline-color:#8ab4f8; }
+html.tema-preto .field input, html.tema-preto .field select, html.tema-preto .field textarea, html.tema-preto .form-input, html.tema-preto .form-select, html.tema-preto .form-textarea, html.tema-preto .search, html.tema-preto .painel-name-input, html.tema-preto #bc_motivo, html.tema-preto .field input:focus, html.tema-preto .field select:focus, html.tema-preto .field textarea:focus, html.tema-preto .form-input:focus, html.tema-preto .form-select:focus, html.tema-preto .form-textarea:focus, html.tema-preto .search:focus {
+  background:#000; color:var(--text); border-color:var(--border-strong); box-shadow:none; }
+html.tema-preto .field input:focus, html.tema-preto .field select:focus, html.tema-preto .field textarea:focus, html.tema-preto .form-input:focus, html.tema-preto .form-select:focus, html.tema-preto .form-textarea:focus, html.tema-preto .search:focus { border-color:#f2f3f5; }
+html.tema-preto select option { background:#000; color:#f2f3f5; }
+html.tema-preto .client-row:hover, html.tema-preto .list-item:hover { background:#0c0d0e; border-color:var(--border-strong); }
+html.tema-preto .card-title i, html.tema-preto .lc-tipo-btn i { background:#000; color:#f2f3f5; border-color:var(--border-strong); }
+html.tema-preto .card-title .tag, html.tema-preto .count-badge, html.tema-preto .auth-kicker, html.tema-preto .auth-status-chip, html.tema-preto .list-item-badge, html.tema-preto .lucky-code, html.tema-preto .ap-check-option, html.tema-preto .var-chip, html.tema-preto .template-vars .var-chip, html.tema-preto .template-vars .var-chip.active {
+  background:#000; border-color:var(--border-strong); color:var(--text-dim); }
+html.tema-preto .ap-check-option:has(input:checked) { background:#000; border-color:#f2f3f5; }
+html.tema-preto .count-badge.danger { background:#000; color:var(--danger); border-color:#5c2326; }
+html.tema-preto .count-badge.warning { background:#000; color:var(--warning); border-color:#57431c; }
+html.tema-preto .card-header .chev, html.tema-preto .card.collapsed .card-header .chev { background:#000; color:#c3c6cc; border-color:var(--border-strong); }
+html.tema-preto .pill-today, html.tema-preto .pill-expired { background:#000; color:var(--danger); border-color:#5c2326; }
+html.tema-preto .pill-tomorrow, html.tema-preto .pill-pending { background:#000; color:var(--warning); border-color:#57431c; }
+html.tema-preto .pill-week { background:#000; color:var(--info); border-color:#2a3f63; }
+html.tema-preto .pill-ok { background:#000; color:#4ade80; border-color:#1f4d33; }
+html.tema-preto .credit-stat-label { color:var(--muted); }
+html.tema-preto #dashboard .credit-stat-card[data-box="liquido"] { background:#000; border-color:#f2f3f5; }
+html.tema-preto #dashboard #dashTotalLiquido { color:#fff !important; }
+html.tema-preto .credit-stat-value.pos { color:#4ade80; }
+html.tema-preto .credit-stat-value.neg, html.tema-preto .teste-countdown.teste-countdown-ended, html.tema-preto [style*="#a02323"], html.tema-preto [style*="rgb(160, 35, 35)"] { color:var(--danger) !important; }
+html.tema-preto .modal { background:rgba(0,0,0,.85); }
+html.tema-preto #toast { background:#000; border-color:var(--border-strong); }
+html.tema-preto #dxPreview { background:#000 !important; color:var(--text-dim) !important; }
+html.tema-preto .auth-card-single { border-color:var(--border); box-shadow:none; }
+html.tema-preto .roleta-pointer { border-top-color:#fff; }
+@media (max-width:900px) { html.tema-preto .sidebar { background:#000; border-right:1px solid var(--border); } }
+html.tema-preto .pending-mini-row, html.tema-preto .conta-info-row .auth-status-chip, html.tema-preto .painel-logo, html.tema-preto .painel-logo-empty { background:#000; border-color:var(--border); }
+html.tema-preto .tab.tab-locked:hover { background:transparent; }
+/* Seletor de tema em Configuração */
+.tema-opcoes { margin-bottom: 0; }
