@@ -5919,7 +5919,8 @@ function aplicarDiasExtras() {
        consumido; o banco é regime de caixa: a recarga sai quando é paga.) */
     function computeSaldoBanco() {
       const mk = getCurrentMonthKey();
-      // Saldo em Banco = lucro líquido do mês atual (entradas + lucros extras − custo dos créditos − custos/retiradas − taxas).
+      // Saldo em Banco (mês atual) = TUDO que entrou (entradas + lucros extras) menos SÓ a taxa bancária.
+      // Não desconta custo do crédito (reserva p/ recarga), recargas nem custos/retiradas — isso é o Lucro Líquido.
       const mes = computeTotaisMesAtual();
       let lucrosExtrasMes = 0;
       lucrosCustos.forEach(lc => {
@@ -5935,7 +5936,7 @@ function aplicarDiasExtras() {
         if (ocorr && Number(lc.valor) < 0) custosExtras += Math.abs(Number(lc.valor)) * ocorr;
       });
       const recargas = movimentacoes.reduce((sum, m) => (m.tipo === 'add' ? sum + (Number(m.custo) || 0) : sum), 0);
-      return { lucrosExtras: lucrosExtrasMes, taxas, recargas, custosExtras, saldo: mes.liquido };
+      return { lucrosExtras: lucrosExtrasMes, taxas, recargas, custosExtras, saldo: mes.lucro - mes.taxas };
     }
     function atualizarSaldoBancoDashboard() {
       const b = computeSaldoBanco();

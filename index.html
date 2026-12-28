@@ -140,7 +140,7 @@
     <section id="dashboard" class="panel">
       <!-- INDICADORES GERAIS (financeiro + clientes, tudo junto) -->
       <div class="credit-stats" style="margin-bottom: 18px;">
-        <div class="credit-stat-card" data-box="liquido" title="Lucro líquido do mês atual: entradas + lucros extras − custo dos créditos − custos e retiradas − taxas bancárias.">
+        <div class="credit-stat-card" data-box="liquido" title="Lucro líquido do mês atual: entradas + lucros extras, descontando a taxa bancária, o custo dos créditos (reserva para recarga dos painéis) e os custos e retiradas.">
           <div class="credit-stat-value" id="dashTotalLiquido" style="color: var(--info);">R$ 0,00</div>
           <div class="credit-stat-label" id="dashLblLiquido">Lucro Líquido (Mês)</div>
         </div>
@@ -159,7 +159,7 @@
       </div>
       <!-- BOXES DE SALDOS E CLIENTES (o usuário escolhe quais ver em Configuração) -->
       <div class="credit-stats" id="dashSaldoBoxes">
-        <div class="credit-stat-card" data-box="saldoBanco" title="Igual ao lucro líquido do mês: é o que sobra na conta depois de taxas, custo dos créditos, custos e retiradas. As recargas dos painéis saem deste valor.">
+        <div class="credit-stat-card" data-box="saldoBanco" title="Tudo que entrou na conta no mês (entradas + lucros extras), descontando só a taxa bancária. O custo dos créditos, as recargas dos painéis e os custos saem deste valor e são descontados no Lucro Líquido.">
           <div class="credit-stat-value" id="dashSaldoBanco" data-testid="saldoBanco-valor">R$ 0,00</div>
           <div class="credit-stat-label">Saldo em Banco</div>
         </div>
